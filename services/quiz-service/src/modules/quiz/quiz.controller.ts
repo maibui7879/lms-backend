@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -36,6 +37,26 @@ import { QuizService } from './quiz.service';
 @UseGuards(QuizAuthGuard)
 export class QuizController {
   constructor(private readonly quizService: QuizService) {}
+
+  @Get(':id')
+  async get(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ): Promise<ApiResponse<QuizData>> {
+    const context = {
+      authorization: request.headers.authorization,
+      mockUser:
+        typeof request.headers['x-mock-user'] === 'string'
+          ? request.headers['x-mock-user']
+          : undefined,
+      requestId: String(request.headers['x-request-id']),
+    };
+    return apiResponse(
+      await this.quizService.get(id, user, context),
+      context.requestId,
+    );
+  }
 
   @Post(':id/publish')
   @HttpCode(HttpStatus.OK)

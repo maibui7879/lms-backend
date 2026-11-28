@@ -153,6 +153,10 @@ Provide Learning: internal graded summary có policy/version/skillScores và att
 
 ## Chạy local và cấu hình
 
+`GET /api/v1/quizzes/{id}` trả `QuizData` trong `{ data, meta: { requestId } }`, không nhận body hoặc expectedVersion. Student chỉ đọc quiz PUBLISHED sau khi Course xác nhận enrollment và outline có liên kết quiz đúng assessmentVersion. Chủ course và Admin có thể preview qua kiểm tra quyền Course. Student bị chặn khi quiz DRAFT hoặc ARCHIVED.
+
+GET dành cho Student gọi API nội bộ Course để kiểm tra quyền. Trong development/test, Quiz và Course dùng cùng `COURSE_SERVICE_TOKEN`. Trong production, Quiz ký service JWT có scope `checkCourseAccess` bằng `COURSE_INTERNAL_JWT_PRIVATE_KEY`, Course xác minh qua `INTERNAL_JWT_PUBLIC_KEY` tương ứng. Đây là credential dịch vụ, cần cấu hình riêng với access token của người dùng. Outline Course hiện trả nội dung hiện tại. Khi enrollment giữ phiên bản cũ khác outline, Quiz trả `409 CONTENT_VERSION_MISMATCH` để tránh cấp quyền theo sai phiên bản. Hỗ trợ đọc phiên bản cũ cần provider Course trả outline đúng phiên bản enrollment. Policy hiện tại không có trường lịch mở/đóng.
+
 Từ root sau `npm.cmd ci`:
 
 ```powershell

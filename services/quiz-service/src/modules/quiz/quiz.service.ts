@@ -29,6 +29,65 @@ export class QuizService {
     private readonly course: CourseClient,
   ) {}
 
+  async get(
+    id: string,
+    user: AuthUser,
+    context: CourseRequestContext,
+  ): Promise<QuizData> {
+    if (user.status !== 'ACTIVE')
+      throw new ForbiddenException({
+        code: 'ACCOUNT_INACTIVE',
+        message: 'An active account is required',
+        details: {},
+      });
+    const quiz = await this.quizzes.findOneBy({ id });
+    if (!quiz)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Quiz was not found',
+        details: {},
+      });
+    const data = parseContract('QuizData', {
+      id: quiz.id,
+      courseId: quiz.courseId,
+      chapterId: quiz.chapterId,
+      lessonId: quiz.lessonId,
+      placement: quiz.placement,
+      title: quiz.title,
+      policy: quiz.policy,
+      instructorId: quiz.instructorId,
+      status: quiz.status,
+      assessmentVersion: quiz.assessmentVersion,
+      version: quiz.version,
+    });
+    if (
+      user.role === 'ADMIN' ||
+      (user.role === 'INSTRUCTOR' &&
+        quiz.instructorId.toLowerCase() === user.id.toLowerCase())
+    ) {
+      await this.course.requirePreviewAccess(
+        quiz.courseId,
+        context,
+        user.role === 'ADMIN',
+      );
+      return data;
+    }
+    if (user.role !== 'STUDENT')
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Course ownership or student enrollment is required',
+        details: {},
+      });
+    if (quiz.status !== 'PUBLISHED')
+      throw new ConflictException({
+        code: 'QUIZ_NOT_AVAILABLE',
+        message: 'Quiz is not published',
+        details: {},
+      });
+    await this.course.requireLearnerQuizAccess(data, user.id, context);
+    return data;
+  }
+
   async publish(
     id: string,
     body: VersionRequest,

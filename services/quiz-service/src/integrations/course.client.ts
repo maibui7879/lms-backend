@@ -1,5 +1,6 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { ERROR_HTTP_STATUS, parseContract } from '@lms/contracts';
+import { createInternalServiceToken } from '../common/auth/identity-service-token';
 import type {
   CourseOutlineData,
   CreateQuizRequest,
@@ -14,6 +15,119 @@ export interface CourseRequestContext {
 
 @Injectable()
 export class CourseClient {
+  async requireLearnerQuizAccess(
+    quiz: CreateQuizRequest & { id: string; assessmentVersion: number },
+    userId: string,
+    context: CourseRequestContext,
+  ): Promise<void> {
+    const local = ['development', 'test'].includes(process.env.NODE_ENV ?? '');
+    const token = local
+      ? process.env.COURSE_SERVICE_TOKEN?.trim()
+      : createInternalServiceToken(
+          process.env.COURSE_INTERNAL_JWT_PRIVATE_KEY,
+          'course-service',
+          'checkCourseAccess',
+        );
+    if (!token)
+      throw this.domainError(
+        'SERVICE_UNAVAILABLE',
+        'Course service credential is not configured',
+      );
+    const query = new URLSearchParams({ userId, courseId: quiz.courseId });
+    const rawAccess = await this.get(
+      `/api/v1/internal/courses/access?${query}`,
+      {
+        authorization: `Bearer ${token}`,
+        requestId: context.requestId,
+      },
+      'FORBIDDEN',
+    );
+    let access;
+    try {
+      access = parseContract('CourseAccessData', rawAccess);
+    } catch {
+      throw this.domainError(
+        'SERVICE_UNAVAILABLE',
+        'Course returned invalid access data',
+      );
+    }
+    if (!access.allowed) {
+      const code =
+        access.reason === 'COURSE_NOT_PUBLISHED'
+          ? 'QUIZ_NOT_AVAILABLE'
+          : access.reason;
+      throw this.domainError(
+        code,
+        'Course access is required to view this quiz',
+      );
+    }
+    const outline = this.parseOutline(
+      await this.get(
+        `/api/v1/courses/${quiz.courseId}/outline`,
+        context,
+        'FORBIDDEN',
+      ),
+      quiz.courseId,
+    );
+    if (outline.contentVersion !== access.contentVersion)
+      throw this.domainError(
+        'CONTENT_VERSION_MISMATCH',
+        'Course outline does not match the enrollment version',
+      );
+    const chapter = outline.chapters.find(
+      (item) => item.id.toLowerCase() === quiz.chapterId.toLowerCase(),
+    );
+    const reference =
+      quiz.placement === 'SECTION_END'
+        ? chapter?.endSectionQuiz
+        : chapter?.lessons
+            .find(
+              (lesson) =>
+                lesson.id.toLowerCase() === quiz.lessonId.toLowerCase(),
+            )
+            ?.items.find(
+              (item) =>
+                item.type === 'QUIZ' &&
+                item.quizId.toLowerCase() === quiz.id.toLowerCase(),
+            );
+    if (
+      !reference ||
+      !('quizId' in reference) ||
+      reference.quizId.toLowerCase() !== quiz.id.toLowerCase() ||
+      reference.assessmentVersion !== quiz.assessmentVersion
+    )
+      throw this.domainError(
+        'QUIZ_NOT_AVAILABLE',
+        'Quiz is not available in this course content',
+      );
+  }
+
+  async requirePreviewAccess(
+    courseId: string,
+    context: CourseRequestContext,
+    admin = false,
+  ): Promise<void> {
+    if (admin) {
+      this.parseOutline(
+        await this.get(
+          `/api/v1/courses/${courseId}/outline`,
+          context,
+          'FORBIDDEN',
+        ),
+        courseId,
+      );
+      return;
+    }
+    this.assertOwnerReviewPage(
+      await this.get(
+        `/api/v1/courses/${courseId}/reviews?page=1&limit=1`,
+        context,
+        'NOT_COURSE_OWNER',
+      ),
+      courseId,
+    );
+  }
+
   async requireQuizPlacement(
     request: CreateQuizRequest,
     context: CourseRequestContext,
@@ -125,7 +239,7 @@ export class CourseClient {
   private async get(
     path: string,
     context: CourseRequestContext,
-    forbiddenCode: 'NOT_COURSE_OWNER',
+    forbiddenCode: 'NOT_COURSE_OWNER' | 'FORBIDDEN',
   ): Promise<unknown> {
     let response: Response;
     try {

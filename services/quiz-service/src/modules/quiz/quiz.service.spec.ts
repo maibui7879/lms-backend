@@ -101,3 +101,81 @@ describe('QuizService.create', () => {
     expect(repositorySave).not.toHaveBeenCalled();
   });
 });
+
+describe('QuizService.get', () => {
+  const findOneBy = jest.fn();
+  const requireLearnerQuizAccess = jest.fn();
+  const requirePreviewAccess = jest.fn();
+  const service = new QuizService(
+    { findOneBy } as unknown as Repository<Quiz>,
+    {
+      requireLearnerQuizAccess,
+      requirePreviewAccess,
+    } as unknown as CourseClient,
+  );
+  const student: AuthUser = { ...instructor, id: courseId, role: 'STUDENT' };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    findOneBy.mockResolvedValue({
+      ...request,
+      id: quizId,
+      instructorId,
+      status: 'PUBLISHED',
+      assessmentVersion: 1,
+      version: 2,
+      questions: [{ correctChoiceIds: ['secret'] }],
+    });
+  });
+
+  it('checks enrollment and returns only contract metadata', async () => {
+    const data = await service.get(quizId, student, context);
+    expect(requireLearnerQuizAccess).toHaveBeenCalledWith(
+      data,
+      student.id,
+      context,
+    );
+    expect(data).not.toHaveProperty('questions');
+    expect(data).not.toHaveProperty('correctChoiceIds');
+  });
+
+  it.each(['DRAFT', 'ARCHIVED'])(
+    'blocks student metadata for %s',
+    async (status) => {
+      findOneBy.mockResolvedValue({
+        ...request,
+        id: quizId,
+        instructorId,
+        status,
+        assessmentVersion: 1,
+        version: 1,
+      });
+      await expect(service.get(quizId, student, context)).rejects.toMatchObject(
+        { response: { code: 'QUIZ_NOT_AVAILABLE' } },
+      );
+      expect(requireLearnerQuizAccess).not.toHaveBeenCalled();
+    },
+  );
+
+  it('allows verified owner preview of a draft', async () => {
+    findOneBy.mockResolvedValue({
+      ...request,
+      id: quizId,
+      instructorId,
+      status: 'DRAFT',
+      assessmentVersion: 1,
+      version: 1,
+    });
+    expect((await service.get(quizId, instructor, context)).status).toBe(
+      'DRAFT',
+    );
+    expect(requirePreviewAccess).toHaveBeenCalledWith(courseId, context, false);
+  });
+
+  it('propagates access provider failure instead of exposing metadata', async () => {
+    requireLearnerQuizAccess.mockRejectedValue(new Error('Course unavailable'));
+    await expect(service.get(quizId, student, context)).rejects.toThrow(
+      'Course unavailable',
+    );
+  });
+});

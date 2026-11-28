@@ -2,13 +2,22 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { createPrivateKey, randomUUID, sign } from 'node:crypto';
 
 export function createIdentityServiceToken(): string {
-  const pem = process.env.IDENTITY_INTERNAL_JWT_PRIVATE_KEY?.replace(
-    /\\n/g,
-    '\n',
+  return createInternalServiceToken(
+    process.env.IDENTITY_INTERNAL_JWT_PRIVATE_KEY,
+    'identity-service',
+    'getUserAccess',
   );
+}
+
+export function createInternalServiceToken(
+  privateKey: string | undefined,
+  audience: string,
+  scope: string,
+): string {
+  const pem = privateKey?.replace(/\\n/g, '\n');
   if (!pem)
     throw new ServiceUnavailableException(
-      'Identity service JWT signing is not configured',
+      'Service JWT signing is not configured',
     );
   try {
     const key = createPrivateKey(pem);
@@ -21,8 +30,8 @@ export function createIdentityServiceToken(): string {
       JSON.stringify({
         iss: 'lms-internal',
         sub: 'quiz-service',
-        aud: 'identity-service',
-        scope: 'getUserAccess',
+        aud: audience,
+        scope,
         iat: now,
         exp: now + 240,
         jti: randomUUID(),
@@ -31,8 +40,6 @@ export function createIdentityServiceToken(): string {
     const input = `${header}.${payload}`;
     return `${input}.${sign('RSA-SHA256', Buffer.from(input), key).toString('base64url')}`;
   } catch {
-    throw new ServiceUnavailableException(
-      'Identity service JWT signing key is invalid',
-    );
+    throw new ServiceUnavailableException('Service JWT signing key is invalid');
   }
 }

@@ -16,6 +16,10 @@ export function setupSwagger(app: INestApplication): OpenAPIObject {
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   const quizPath = '/api/v1/quizzes';
+  const getQuiz = document.paths['/api/v1/quizzes/{id}']?.get;
+  if (getQuiz) {
+    Object.assign(getQuiz, quizContract.paths['/api/v1/quizzes/{id}'].get);
+  }
   const createQuiz = document.paths[quizPath]?.post;
 
   if (createQuiz) {
