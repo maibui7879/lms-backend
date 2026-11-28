@@ -541,6 +541,176 @@
         }
       }
     },
+    "/api/v1/users/{id}": {
+      "get": {
+        "operationId": "getUserPublicProfile",
+        "tags": [
+          "identity"
+        ],
+        "description": "Role sử dụng: AUTHENTICATED. Read the safe profile of an ACTIVE user. Requires login; invalid UUID returns 400, missing/inactive user returns 404. Excludes email, phone and security fields.",
+        "x-access-policy": "AUTHENTICATED",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicUserProfile"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ApiMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ."
+          },
+          "401": {
+            "description": "Chưa đăng nhập hoặc token hết hạn."
+          },
+          "403": {
+            "description": "Không có quyền thực hiện."
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu."
+          },
+          "409": {
+            "description": "Xung đột phiên bản hoặc trạng thái."
+          },
+          "422": {
+            "description": "Không đáp ứng điều kiện nghiệp vụ."
+          },
+          "503": {
+            "description": "Dịch vụ tạm thời không khả dụng."
+          },
+          "504": {
+            "description": "Quá thời gian chờ dịch vụ."
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/profile": {
+      "get": {
+        "operationId": "getUserPublicDetailedProfile",
+        "tags": [
+          "identity"
+        ],
+        "description": "Role sử dụng: AUTHENTICATED. Alias of GET /api/v1/users/{id}; same safe profile and authentication requirements.",
+        "x-access-policy": "AUTHENTICATED",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicUserProfile"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ApiMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ."
+          },
+          "401": {
+            "description": "Chưa đăng nhập hoặc token hết hạn."
+          },
+          "403": {
+            "description": "Không có quyền thực hiện."
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu."
+          },
+          "409": {
+            "description": "Xung đột phiên bản hoặc trạng thái."
+          },
+          "422": {
+            "description": "Không đáp ứng điều kiện nghiệp vụ."
+          },
+          "503": {
+            "description": "Dịch vụ tạm thời không khả dụng."
+          },
+          "504": {
+            "description": "Quá thời gian chờ dịch vụ."
+          }
+        }
+      }
+    },
     "/api/v1/users/me": {
       "delete": {
         "operationId": "deactivateMyAccount",
@@ -19862,6 +20032,116 @@
             "const": "FAILED"
           }
         ]
+      },
+      "PublicUserProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "firstName": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "lastName": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "ADMIN"
+              },
+              {
+                "type": "string",
+                "const": "INSTRUCTOR"
+              },
+              {
+                "type": "string",
+                "const": "STUDENT"
+              }
+            ]
+          },
+          "avatarUrl": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "uri"
+              }
+            ]
+          },
+          "bio": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "githubUrl": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "uri"
+              }
+            ]
+          },
+          "linkedinUrl": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "uri"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "displayName",
+          "role",
+          "avatarUrl",
+          "bio",
+          "githubUrl",
+          "linkedinUrl",
+          "createdAt"
+        ],
+        "additionalProperties": false
       },
       "QuestionAuthoringDTO": {
         "type": "object",

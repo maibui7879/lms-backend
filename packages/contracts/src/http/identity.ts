@@ -7,6 +7,19 @@ export interface UserSummary extends AuthUser {
   status: AccountStatus;
 }
 export type UserGender = 'MALE' | 'FEMALE' | 'OTHER';
+/** Safe profile projection for authenticated viewers; excludes contact/security fields. */
+export interface PublicUserProfile {
+  id: Uuid;
+  firstName: string | null;
+  lastName: string | null;
+  displayName: string;
+  role: UserRole;
+  avatarUrl: string | null;
+  bio: string | null;
+  githubUrl: string | null;
+  linkedinUrl: string | null;
+  createdAt: string;
+}
 export interface ProfileSecurity {
   activeSessionsCount: number;
   passwordChangedAt: string | null;

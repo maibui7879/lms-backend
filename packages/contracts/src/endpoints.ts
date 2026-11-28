@@ -75,6 +75,28 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 200,
   },
   {
+    operationId: 'getUserPublicProfile',
+    service: 'identity',
+    method: 'get',
+    path: '/api/v1/users/{id}',
+    access: 'AUTHENTICATED',
+    description:
+      'Read the safe profile of an ACTIVE user. Requires login; invalid UUID returns 400, missing/inactive user returns 404. Excludes email, phone and security fields.',
+    response: 'PublicUserProfile',
+    success: 200,
+  },
+  {
+    operationId: 'getUserPublicDetailedProfile',
+    service: 'identity',
+    method: 'get',
+    path: '/api/v1/users/{id}/profile',
+    access: 'AUTHENTICATED',
+    description:
+      'Alias of GET /api/v1/users/{id}; same safe profile and authentication requirements.',
+    response: 'PublicUserProfile',
+    success: 200,
+  },
+  {
     operationId: 'updateDetailedProfile',
     service: 'identity',
     method: 'patch',

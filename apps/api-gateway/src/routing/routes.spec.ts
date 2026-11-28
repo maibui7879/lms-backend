@@ -12,8 +12,13 @@ describe('resolveRoute', () => {
     }
   });
 
-  it('does not expose planned Quiz endpoints or course assessment summaries', () => {
-    expect(resolveRoute('POST', '/api/v1/quizzes')).toBeUndefined();
+  it('exposes implemented Quiz authoring but not planned delivery endpoints', () => {
+    expect(resolveRoute('POST', '/api/v1/quizzes')?.service).toBe('quiz');
+    expect(resolveRoute('GET', '/api/v1/quizzes/id')).toBeUndefined();
+    expect(resolveRoute('GET', '/api/v1/users/id/profile')).toEqual({
+      service: 'identity',
+      access: 'AUTHENTICATED',
+    });
     expect(
       resolveRoute('GET', '/api/v1/courses/id/assessments'),
     ).toBeUndefined();

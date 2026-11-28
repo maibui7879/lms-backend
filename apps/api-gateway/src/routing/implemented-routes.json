@@ -1825,6 +1825,22 @@
   },
   {
     "service": "identity",
+    "method": "get",
+    "path": "/api/v1/users/{id}",
+    "access": "AUTHENTICATED",
+    "operationId": "identity_UsersController_getUserPublicProfile",
+    "success": 200
+  },
+  {
+    "service": "identity",
+    "method": "get",
+    "path": "/api/v1/users/{id}/profile",
+    "access": "AUTHENTICATED",
+    "operationId": "identity_UsersController_getUserPublicDetailedProfile",
+    "success": 200
+  },
+  {
+    "service": "identity",
     "method": "delete",
     "path": "/api/v1/users/me",
     "access": "AUTHENTICATED",
