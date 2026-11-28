@@ -364,6 +364,32 @@ export class UsersService {
     return this.toUserProfile(user, activeSessionsCount);
   }
 
+  toPublicUserProfile(user: UserEntity) {
+    return {
+      id: user.id,
+      firstName: user.firstName ?? null,
+      lastName: user.lastName ?? null,
+      displayName: user.displayName,
+      role: user.role,
+      avatarUrl: user.avatarUrl ?? null,
+      bio: user.bio ?? null,
+      githubUrl: user.githubUrl ?? null,
+      linkedinUrl: user.linkedinUrl ?? null,
+      createdAt: user.createdAt.toISOString(),
+    };
+  }
+
+  async getPublicProfile(userId: string) {
+    const user = await this.findById(userId);
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'User not found',
+      });
+    }
+
+    return this.toPublicUserProfile(user);
+  }
   async updateProfile(userId: string, dto: UpdateProfileDto) {
     const patch: Partial<UserEntity> = {
       version: dto.expectedVersion + 1,

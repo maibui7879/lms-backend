@@ -5,6 +5,8 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   UseGuards,
@@ -101,5 +103,19 @@ export class UsersController {
   @ApiOperation({ summary: 'List current user role upgrade requests' })
   getMyRoleRequests(@CurrentUser() user: JwtAccessPayload) {
     return this.usersService.getMyRoleRequests(user.sub);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get public profile of another user by ID' })
+  getUserPublicProfile(@Param('id', ParseUUIDPipe) id: string) {
+    return this.usersService.getPublicProfile(id);
+  }
+
+  @Get(':id/profile')
+  @ApiOperation({
+    summary: 'Get detailed public profile of another user by ID',
+  })
+  getUserPublicDetailedProfile(@Param('id', ParseUUIDPipe) id: string) {
+    return this.usersService.getPublicProfile(id);
   }
 }
