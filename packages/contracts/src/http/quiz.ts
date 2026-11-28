@@ -48,9 +48,10 @@ export interface QuestionDeliveryDTO {
   points: number;
 }
 export interface QuestionAuthoringDTO extends QuestionDeliveryDTO {
+  //câu hỏi giảng viên soạn
   /** PRACTICE may use []; existing skill mappings remain readable and do not contribute to mastery. */
-  skillIds: Uuid[];
-  correctChoiceIds: Uuid[];
+  skillIds: Uuid[]; //gắn bộ kỹ năng
+  correctChoiceIds: Uuid[]; //ds đáp án đúng
   explanation: string | null;
   version: number;
 }
