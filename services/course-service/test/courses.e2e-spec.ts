@@ -8,6 +8,7 @@ import { Chapter } from '../src/modules/chapters/entities/chapter.entity';
 import { Lesson } from '../src/modules/lessons/entities/lesson.entity';
 import { LearningItem } from '../src/modules/learning-items/entities/learning-item.entity';
 import { Enrollment } from '../src/modules/enrollments/entities/enrollment.entity';
+import { CourseRevision } from '../src/modules/course-revisions/entities/course-revision.entity';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter';
 import { requestContext } from '../src/common/request-context';
 import { getMockUser } from '@lms/auth';
@@ -51,6 +52,8 @@ describe('POST courses (HTTP with repository test double)', () => {
       .useValue(itemRepository)
       .overrideProvider(getRepositoryToken(Enrollment))
       .useValue(enrollmentRepository)
+      .overrideProvider(getRepositoryToken(CourseRevision))
+      .useValue({ findOneBy: jest.fn().mockResolvedValue(null) })
       .compile();
     app = module.createNestApplication();
     app.use(requestContext);

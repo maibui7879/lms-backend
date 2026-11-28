@@ -28,6 +28,7 @@ import { Chapter } from '../chapters/entities/chapter.entity';
 import { Lesson } from '../lessons/entities/lesson.entity';
 import { LearningItem } from '../learning-items/entities/learning-item.entity';
 import { Enrollment } from '../enrollments/entities/enrollment.entity';
+import { CourseRevision } from '../course-revisions/entities/course-revision.entity';
 import { chapterData } from '../chapters/chapters.service';
 import { lessonData } from '../lessons/lessons.service';
 import { learningItemData } from '../learning-items/learning-items.service';
@@ -64,6 +65,8 @@ export class CoursesService {
     private readonly items: Repository<LearningItem>,
     @InjectRepository(Enrollment)
     private readonly enrollments: Repository<Enrollment>,
+    @InjectRepository(CourseRevision)
+    private readonly revisions: Repository<CourseRevision>,
   ) {}
 
   async listChapters(id: string, user: AuthUser): Promise<ChapterData[]> {
@@ -84,7 +87,7 @@ export class CoursesService {
     const course = await this.findReadableCourse(parent.courseId, user);
     if ((parent.revisionId ?? null) !== (course.publishedRevisionId ?? null))
       throw new NotFoundException(
-        'Chapter not found in current course content',
+        'Chapter not found in accessible course snapshot',
       );
     const rows = await this.lessons.find({
       where: {
@@ -105,7 +108,9 @@ export class CoursesService {
     if (!parent) throw new NotFoundException('Lesson not found');
     const course = await this.findReadableCourse(parent.courseId, user);
     if ((parent.revisionId ?? null) !== (course.publishedRevisionId ?? null))
-      throw new NotFoundException('Lesson not found in current course content');
+      throw new NotFoundException(
+        'Lesson not found in accessible course snapshot',
+      );
     const rows = await this.items.find({
       where: {
         courseId: parent.courseId,
@@ -315,7 +320,7 @@ export class CoursesService {
   private async findReadableCourse(
     id: string,
     user: AuthUser,
-  ): Promise<Course> {
+  ): Promise<Pick<Course, 'id' | 'contentVersion' | 'publishedRevisionId'>> {
     const course = await this.repository.findOneBy({ id });
     if (!course) throw new NotFoundException('Course not found');
     if (user.role === 'ADMIN' || course.instructorId === user.id) return course;
@@ -328,7 +333,33 @@ export class CoursesService {
     });
     if (!enrollment)
       throw new ForbiddenException('Enrollment or course ownership required');
-    return course;
+    // Select one complete published snapshot, never mix current and enrolled content.
+    const contentVersion = enrollment.contentVersion;
+    if (
+      !Number.isSafeInteger(contentVersion) ||
+      contentVersion < 1 ||
+      contentVersion > course.contentVersion
+    )
+      throw this.unavailableSnapshot();
+    const revision = await this.revisions.findOneBy({
+      courseId: id,
+      contentVersion,
+      status: 'PUBLISHED',
+    });
+    const originalVersion =
+      course.initialPublishedContentVersion ??
+      (course.publishedRevisionId ? undefined : course.contentVersion);
+    if (!revision && contentVersion !== originalVersion)
+      throw this.unavailableSnapshot();
+    return { id, contentVersion, publishedRevisionId: revision?.id ?? null };
+  }
+
+  private unavailableSnapshot(): ConflictException {
+    return new ConflictException({
+      code: 'CONTENT_VERSION_MISMATCH',
+      message: 'The enrolled course content version is unavailable',
+      details: {},
+    });
   }
 
   async update(

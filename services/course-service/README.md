@@ -295,11 +295,22 @@ Container luôn dùng `MOCK_AUTH=false`, `DB_SYNC=false`, `NODE_ENV=production`.
 
 - `GET /api/v1/instructor/courses/{id}` returns an owned course in any status; requires an active instructor. It does not make drafts public.
 - `GET /api/v1/course-revisions/{id}/outline` returns only the requested revision's chapters, lessons and items with their versions. Access is restricted to the active owner or admin. For unpublished revisions, `contentVersion` is the base version; `revisionId` identifies the editable snapshot.
-- Keep using `GET /api/v1/courses/{id}/outline` for current published/original content; it does not select an authoring revision.
+- Learner outline, chapter/lesson/item lists and completion policy use the published snapshot pinned by `enrollment.contentVersion`. Owner/admin previews use current content; editable revisions use the revision-outline endpoint. Missing enrolled snapshots fail with HTTP 409 `CONTENT_VERSION_MISMATCH`, never silently fall back to latest. A parent ID outside the selected snapshot returns 404.
 - Delete and reorder payloads accept optional `revisionId`. Delete uses the target entity's `expectedVersion`; reorder uses the course/revision's `expectedVersion` and a complete, duplicate-free `orderedIds` list.
 - Deleting a chapter with lessons or a lesson with items returns HTTP 409. Delete children explicitly first; the backend never silently cascades their removal.
 - Content writes serialize on the course row, including child creation. Delete/reorder and parent-version updates commit or roll back together on conflicts.
 - Lesson reorder continues to return `{ data: LessonData[], meta }`; OpenAPI now documents that existing response correctly.
+
+## Internal quiz content reference
+
+`GET /api/v1/internal/quizzes/{quizId}/reference?courseId={courseId}&contentVersion={contentVersion}` requires a service credential authorized for `getContentReference`.
+
+- Both query parameters are required. Callers must use the relevant course/enrollment snapshot, not assume the current version.
+- Searches lesson quiz items and chapter `endSectionQuiz` only within the selected snapshot.
+- Response `data` includes `placement` (`LESSON` or `SECTION_END`) and `chapterId`. End-chapter quizzes have `lessonId: null` and `learningItemId: null`.
+- `assessmentVersion` comes from the selected reference; `requiredForCompletion` comes from that snapshot's global/chapter policy. `published` refers to the selected snapshot.
+- No reference: 404. Unavailable snapshot or ambiguous placement: 409. Missing/invalid query: 400. No fallback to latest or arbitrary first match.
+- Integration change: Quiz/other consumers must send the new query and handle nullable lesson/item IDs. This change does not implement those consumer updates. Gateway must continue blocking this internal route.
 
 ## Health checks
 

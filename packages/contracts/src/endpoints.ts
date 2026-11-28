@@ -441,7 +441,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     path: '/api/v1/courses/{id}/chapters',
     access: 'ENROLLED',
     description:
-      'List chapters in current course content, ordered by order then id. Same access rules as course outline; returns an array without nested lessons.',
+      'List chapters ordered by order then id. Enrolled learners receive their enrollment-pinned published snapshot; owner/admin receive current content. Returns an array without nested lessons. Missing pinned snapshot returns 409, never falls back to latest.',
     response: 'ChapterData',
     array: true,
     success: 200,
@@ -453,7 +453,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     path: '/api/v1/chapters/{id}/lessons',
     access: 'ENROLLED',
     description:
-      'List lessons of a chapter in current course content. Same access rules as course outline; returns an array without nested items. Missing or non-current chapter returns 404.',
+      'List lessons from the caller-accessible snapshot: enrollment-pinned for learners, current for owner/admin. Returns an array without nested items. A chapter outside that snapshot returns 404; a missing pinned snapshot returns 409.',
     response: 'LessonData',
     array: true,
     success: 200,
@@ -465,7 +465,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     path: '/api/v1/lessons/{id}/learning-items',
     access: 'ENROLLED',
     description:
-      'List learning items of a lesson in current course content, ordered by order then id. Same access rules as course outline. Missing or non-current lesson returns 404.',
+      'List learning items ordered by order then id from the caller-accessible snapshot: enrollment-pinned for learners, current for owner/admin. A lesson outside that snapshot returns 404; a missing pinned snapshot returns 409.',
     response: 'LearningItemData',
     array: true,
     success: 200,
@@ -499,7 +499,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     path: '/api/v1/courses/{id}/outline',
     access: 'ENROLLED',
     description:
-      'Lấy cấu trúc chapter, lesson và learning item của course theo contentVersion hoặc quyền truy cập.',
+      'Lấy toàn bộ chapter, lesson và learning item đúng contentVersion đã ghim trong enrollment của học viên. Chủ khóa/admin xem nội dung hiện tại; đọc bản soạn thảo riêng qua API revision outline. Không trộn phiên bản; thiếu snapshot đã ghi danh trả 409 CONTENT_VERSION_MISMATCH.',
     response: 'CourseOutlineData',
     success: 200,
   },
@@ -509,7 +509,8 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     method: 'get',
     path: '/api/v1/courses/{id}/completion-policy',
     access: 'ENROLLED',
-    description: 'Lấy policy xác định điều kiện learner hoàn thành course.',
+    description:
+      'Lấy completion policy theo contentVersion trong enrollment của học viên; chủ khóa/admin xem policy hiện tại. Không tự chuyển sang bản mới khi snapshot cũ không khả dụng.',
     response: 'CourseCompletionPolicy',
     success: 200,
   },
@@ -1420,7 +1421,8 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     path: '/api/v1/internal/quizzes/{id}/reference',
     access: 'INTERNAL',
     description:
-      'Lấy reference của quiz/content được course service sử dụng để kiểm tra quan hệ nội dung.',
+      'Lấy tham chiếu quiz trong learning item hoặc cuối chapter của đúng courseId/contentVersion. Bắt buộc truyền cả hai query params; không mặc định bản mới. Trả placement/chapterId; SECTION_END có lessonId và learningItemId null. requiredForCompletion lấy từ completion policy cùng snapshot. Không có reference trả 404; phiên bản không khả dụng hoặc nhiều vị trí trùng quiz trả 409.',
+    query: 'CourseContentReferenceQuery',
     response: 'CourseContentReference',
     success: 200,
   },

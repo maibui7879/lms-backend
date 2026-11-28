@@ -8,6 +8,7 @@ import type {
   CourseAccessData,
   CourseAccessQuery,
   CourseContentReference,
+  CourseContentReferenceQuery,
   CourseLearningStructure,
   ContentVersionQuery,
 } from '@lms/contracts';
@@ -70,22 +71,76 @@ export class InternalService {
     };
   }
 
-  async getContentReference(quizId: string): Promise<CourseContentReference> {
-    const item = await this.items.findOneBy({ type: 'QUIZ', quizId });
-    if (!item) throw new NotFoundException('Quiz content reference not found');
-    const course = await this.courses.findOneBy({ id: item.courseId });
+  async getContentReference(
+    quizId: string,
+    query: CourseContentReferenceQuery,
+  ): Promise<CourseContentReference> {
+    const { outline, completionPolicy: policy } =
+      await this.getLearningStructure(query.courseId, query);
+    const course = await this.courses.findOneBy({ id: query.courseId });
     if (!course) throw new NotFoundException('Course not found');
-    return {
-      courseId: course.id,
-      lessonId: item.lessonId,
-      learningItemId: item.id,
-      quizId,
-      instructorId: course.instructorId,
-      contentVersion: item.contentVersion,
-      assessmentVersion: item.assessmentVersion!,
-      published: course.status === 'PUBLISHED',
-      requiredForCompletion: item.required,
-    };
+    const references: CourseContentReference[] = [];
+    for (const chapter of outline.chapters) {
+      const chapterPolicy = policy.chapterPolicies.find(
+        (value) => value.chapterId === chapter.id,
+      );
+      const requiredAssessment = (assessmentVersion: number) =>
+        [
+          ...policy.requiredAssessments,
+          ...(chapterPolicy?.requiredAssessments ?? []),
+        ].some(
+          (value) =>
+            value.quizId === quizId &&
+            value.assessmentVersion === assessmentVersion,
+        );
+      const base = {
+        courseId: course.id,
+        chapterId: chapter.id,
+        quizId,
+        instructorId: course.instructorId,
+        contentVersion: outline.contentVersion,
+        published:
+          outline.revisionId !== course.id || course.status === 'PUBLISHED',
+      };
+      if (chapter.endSectionQuiz?.quizId === quizId) {
+        const assessmentVersion = chapter.endSectionQuiz.assessmentVersion;
+        references.push({
+          ...base,
+          placement: 'SECTION_END',
+          lessonId: null,
+          learningItemId: null,
+          assessmentVersion,
+          requiredForCompletion: requiredAssessment(assessmentVersion),
+        });
+      }
+      for (const lesson of chapter.lessons) {
+        for (const item of lesson.items) {
+          if (item.type !== 'QUIZ' || item.quizId !== quizId) continue;
+          references.push({
+            ...base,
+            placement: 'LESSON',
+            lessonId: lesson.id,
+            learningItemId: item.id,
+            assessmentVersion: item.assessmentVersion,
+            requiredForCompletion:
+              requiredAssessment(item.assessmentVersion) ||
+              policy.requiredItemIds.includes(item.id) ||
+              (chapterPolicy?.requiredItemIds.includes(item.id) ?? false),
+          });
+        }
+      }
+    }
+    if (!references.length)
+      throw new NotFoundException(
+        'Quiz content reference not found in requested snapshot',
+      );
+    if (references.length !== 1)
+      throw new ConflictException({
+        code: 'REVISION_CONFLICT',
+        message: 'Quiz has multiple references in the requested snapshot',
+        details: {},
+      });
+    return references[0]!;
   }
 
   async getLearningStructure(

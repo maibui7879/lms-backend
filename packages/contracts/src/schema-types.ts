@@ -38,6 +38,7 @@ export interface SchemaTypes {
   CourseCompletedPayload: Contracts.CourseCompletedPayload;
   CourseCompletionPolicy: Contracts.CourseCompletionPolicy;
   CourseContentReference: Contracts.CourseContentReference;
+  CourseContentReferenceQuery: Contracts.CourseContentReferenceQuery;
   CourseContentUpdatedEvent: Contracts.CourseContentUpdatedEvent;
   CourseContentUpdatedPayload: Contracts.CourseContentUpdatedPayload;
   CourseData: Contracts.CourseData;

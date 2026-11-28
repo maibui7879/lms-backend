@@ -13,6 +13,7 @@ import type {
   CourseAccessData,
   CourseAccessQuery,
   CourseContentReference,
+  CourseContentReferenceQuery,
   CourseLearningStructure,
   EnrollmentCheckData,
   EnrollmentCheckQuery,
@@ -48,10 +49,17 @@ export class InternalController {
   @Get('quizzes/:id/reference')
   async getContentReference(
     @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
     @Req() request: Request,
   ): Promise<ApiResponse<CourseContentReference>> {
     return {
-      data: await this.internal.getContentReference(validateCourseId(id)),
+      data: await this.internal.getContentReference(
+        validateCourseId(id),
+        this.parseQuery<CourseContentReferenceQuery>(
+          'CourseContentReferenceQuery',
+          query,
+        ),
+      ),
       meta: { requestId: String(request.headers['x-request-id']) },
     };
   }
@@ -72,12 +80,16 @@ export class InternalController {
   }
 
   private parseQuery<T>(
-    name: 'CourseAccessQuery' | 'ContentVersionQuery',
+    name:
+      | 'CourseAccessQuery'
+      | 'ContentVersionQuery'
+      | 'CourseContentReferenceQuery',
     query: Record<string, unknown>,
   ): T {
     try {
       if (
-        name === 'ContentVersionQuery' &&
+        (name === 'ContentVersionQuery' ||
+          name === 'CourseContentReferenceQuery') &&
         typeof query.contentVersion === 'string'
       ) {
         if (

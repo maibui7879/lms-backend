@@ -3412,7 +3412,7 @@
         "tags": [
           "course"
         ],
-        "description": "Role sử dụng: ENROLLED. List chapters in current course content, ordered by order then id. Same access rules as course outline; returns an array without nested lessons.",
+        "description": "Role sử dụng: ENROLLED. List chapters ordered by order then id. Enrolled learners receive their enrollment-pinned published snapshot; owner/admin receive current content. Returns an array without nested lessons. Missing pinned snapshot returns 409, never falls back to latest.",
         "x-access-policy": "ENROLLED",
         "security": [
           {
@@ -3593,7 +3593,7 @@
         "tags": [
           "course"
         ],
-        "description": "Role sử dụng: ENROLLED. List lessons of a chapter in current course content. Same access rules as course outline; returns an array without nested items. Missing or non-current chapter returns 404.",
+        "description": "Role sử dụng: ENROLLED. List lessons from the caller-accessible snapshot: enrollment-pinned for learners, current for owner/admin. Returns an array without nested items. A chapter outside that snapshot returns 404; a missing pinned snapshot returns 409.",
         "x-access-policy": "ENROLLED",
         "security": [
           {
@@ -3774,7 +3774,7 @@
         "tags": [
           "course"
         ],
-        "description": "Role sử dụng: ENROLLED. List learning items of a lesson in current course content, ordered by order then id. Same access rules as course outline. Missing or non-current lesson returns 404.",
+        "description": "Role sử dụng: ENROLLED. List learning items ordered by order then id from the caller-accessible snapshot: enrollment-pinned for learners, current for owner/admin. A lesson outside that snapshot returns 404; a missing pinned snapshot returns 409.",
         "x-access-policy": "ENROLLED",
         "security": [
           {
@@ -4032,7 +4032,7 @@
         "tags": [
           "course"
         ],
-        "description": "Role sử dụng: ENROLLED. Lấy cấu trúc chapter, lesson và learning item của course theo contentVersion hoặc quyền truy cập.",
+        "description": "Role sử dụng: ENROLLED. Lấy toàn bộ chapter, lesson và learning item đúng contentVersion đã ghim trong enrollment của học viên. Chủ khóa/admin xem nội dung hiện tại; đọc bản soạn thảo riêng qua API revision outline. Không trộn phiên bản; thiếu snapshot đã ghi danh trả 409 CONTENT_VERSION_MISMATCH.",
         "x-access-policy": "ENROLLED",
         "security": [
           {
@@ -4117,7 +4117,7 @@
         "tags": [
           "course"
         ],
-        "description": "Role sử dụng: ENROLLED. Lấy policy xác định điều kiện learner hoàn thành course.",
+        "description": "Role sử dụng: ENROLLED. Lấy completion policy theo contentVersion trong enrollment của học viên; chủ khóa/admin xem policy hiện tại. Không tự chuyển sang bản mới khi snapshot cũ không khả dụng.",
         "x-access-policy": "ENROLLED",
         "security": [
           {
@@ -11571,7 +11571,7 @@
         "tags": [
           "course"
         ],
-        "description": "Role sử dụng: INTERNAL. Lấy reference của quiz/content được course service sử dụng để kiểm tra quan hệ nội dung.",
+        "description": "Role sử dụng: INTERNAL. Lấy tham chiếu quiz trong learning item hoặc cuối chapter của đúng courseId/contentVersion. Bắt buộc truyền cả hai query params; không mặc định bản mới. Trả placement/chapterId; SECTION_END có lessonId và learningItemId null. requiredForCompletion lấy từ completion policy cùng snapshot. Không có reference trả 404; phiên bản không khả dụng hoặc nhiều vị trí trùng quiz trả 409.",
         "x-access-policy": "INTERNAL",
         "security": [
           {
@@ -11586,6 +11586,24 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "courseId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "contentVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -13885,53 +13903,144 @@
         "additionalProperties": false
       },
       "CourseContentReference": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "courseId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "chapterId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "quizId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "instructorId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "contentVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "assessmentVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "published": {
+                "type": "boolean"
+              },
+              "requiredForCompletion": {
+                "type": "boolean"
+              },
+              "placement": {
+                "type": "string",
+                "const": "LESSON"
+              },
+              "lessonId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "learningItemId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "courseId",
+              "chapterId",
+              "quizId",
+              "instructorId",
+              "contentVersion",
+              "assessmentVersion",
+              "published",
+              "requiredForCompletion",
+              "placement",
+              "lessonId",
+              "learningItemId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "courseId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "chapterId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "quizId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "instructorId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "contentVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "assessmentVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "published": {
+                "type": "boolean"
+              },
+              "requiredForCompletion": {
+                "type": "boolean"
+              },
+              "placement": {
+                "type": "string",
+                "const": "SECTION_END"
+              },
+              "lessonId": {
+                "type": "null"
+              },
+              "learningItemId": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "courseId",
+              "chapterId",
+              "quizId",
+              "instructorId",
+              "contentVersion",
+              "assessmentVersion",
+              "published",
+              "requiredForCompletion",
+              "placement",
+              "lessonId",
+              "learningItemId"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "CourseContentReferenceQuery": {
         "type": "object",
         "properties": {
           "courseId": {
             "type": "string",
             "format": "uuid"
           },
-          "lessonId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "learningItemId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "quizId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "instructorId": {
-            "type": "string",
-            "format": "uuid"
-          },
           "contentVersion": {
             "type": "integer",
             "minimum": 1
-          },
-          "assessmentVersion": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "published": {
-            "type": "boolean"
-          },
-          "requiredForCompletion": {
-            "type": "boolean"
           }
         },
         "required": [
           "courseId",
-          "lessonId",
-          "learningItemId",
-          "quizId",
-          "instructorId",
-          "contentVersion",
-          "assessmentVersion",
-          "published",
-          "requiredForCompletion"
+          "contentVersion"
         ],
         "additionalProperties": false
       },

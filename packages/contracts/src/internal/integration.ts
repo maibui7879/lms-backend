@@ -19,10 +19,13 @@ export interface UserAccessStatus {
   status: AccountStatus;
   role: UserRole;
 }
-export interface CourseContentReference {
+export interface CourseContentReferenceQuery extends ContentVersionQuery {
   courseId: Uuid;
-  lessonId: Uuid;
-  learningItemId: Uuid;
+}
+
+interface CourseContentReferenceBase {
+  courseId: Uuid;
+  chapterId: Uuid;
   quizId: Uuid;
   instructorId: Uuid;
   contentVersion: number;
@@ -30,6 +33,12 @@ export interface CourseContentReference {
   published: boolean;
   requiredForCompletion: boolean;
 }
+/** A quiz reference belongs to one explicitly selected course snapshot. */
+export type CourseContentReference = CourseContentReferenceBase &
+  (
+    | { placement: 'LESSON'; lessonId: Uuid; learningItemId: Uuid }
+    | { placement: 'SECTION_END'; lessonId: null; learningItemId: null }
+  );
 export interface CourseLearningStructure {
   outline: CourseOutlineData;
   completionPolicy: CourseCompletionPolicy;

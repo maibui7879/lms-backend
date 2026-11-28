@@ -64,6 +64,7 @@ function setup(current = row()) {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
   return { repository, service };
 }

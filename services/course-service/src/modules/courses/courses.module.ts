@@ -5,6 +5,7 @@ import { Lesson } from '../lessons/entities/lesson.entity';
 import { LearningItem } from '../learning-items/entities/learning-item.entity';
 import { Enrollment } from '../enrollments/entities/enrollment.entity';
 import { Course } from './entities/course.entity';
+import { CourseRevision } from '../course-revisions/entities/course-revision.entity';
 import {
   CoursesController,
   InstructorCoursesController,
@@ -20,6 +21,7 @@ import { CourseContentController } from './course-content.controller';
       Lesson,
       LearningItem,
       Enrollment,
+      CourseRevision,
     ]),
   ],
   controllers: [

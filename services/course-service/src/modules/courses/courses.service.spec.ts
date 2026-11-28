@@ -15,6 +15,7 @@ it('rejects inactive Instructor before reaching persistence', async () => {
     {} as never,
     {} as never,
     { findOneBy: jest.fn() } as unknown as Repository<Enrollment>,
+    {} as never,
   );
   await expect(
     service.create(

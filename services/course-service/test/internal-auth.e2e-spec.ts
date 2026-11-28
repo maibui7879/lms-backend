@@ -20,7 +20,7 @@ describe('Course internal service authentication', () => {
   const routes = [
     `/api/v1/internal/enrollments/check?userId=${id}&courseId=${id}`,
     `/api/v1/internal/courses/access?userId=${id}&courseId=${id}`,
-    `/api/v1/internal/quizzes/${id}/reference`,
+    `/api/v1/internal/quizzes/${id}/reference?courseId=${id}&contentVersion=1`,
     `/api/v1/internal/courses/${id}/structure?contentVersion=1`,
   ];
 

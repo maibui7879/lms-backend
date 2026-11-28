@@ -1433,53 +1433,144 @@
       "additionalProperties": false
     },
     "CourseContentReference": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "courseId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "chapterId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "quizId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "instructorId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "contentVersion": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "assessmentVersion": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "published": {
+              "type": "boolean"
+            },
+            "requiredForCompletion": {
+              "type": "boolean"
+            },
+            "placement": {
+              "type": "string",
+              "const": "LESSON"
+            },
+            "lessonId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "learningItemId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "courseId",
+            "chapterId",
+            "quizId",
+            "instructorId",
+            "contentVersion",
+            "assessmentVersion",
+            "published",
+            "requiredForCompletion",
+            "placement",
+            "lessonId",
+            "learningItemId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "courseId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "chapterId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "quizId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "instructorId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "contentVersion": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "assessmentVersion": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "published": {
+              "type": "boolean"
+            },
+            "requiredForCompletion": {
+              "type": "boolean"
+            },
+            "placement": {
+              "type": "string",
+              "const": "SECTION_END"
+            },
+            "lessonId": {
+              "type": "null"
+            },
+            "learningItemId": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "courseId",
+            "chapterId",
+            "quizId",
+            "instructorId",
+            "contentVersion",
+            "assessmentVersion",
+            "published",
+            "requiredForCompletion",
+            "placement",
+            "lessonId",
+            "learningItemId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "CourseContentReferenceQuery": {
       "type": "object",
       "properties": {
         "courseId": {
           "type": "string",
           "format": "uuid"
         },
-        "lessonId": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "learningItemId": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "quizId": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "instructorId": {
-          "type": "string",
-          "format": "uuid"
-        },
         "contentVersion": {
           "type": "integer",
           "minimum": 1
-        },
-        "assessmentVersion": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "published": {
-          "type": "boolean"
-        },
-        "requiredForCompletion": {
-          "type": "boolean"
         }
       },
       "required": [
         "courseId",
-        "lessonId",
-        "learningItemId",
-        "quizId",
-        "instructorId",
-        "contentVersion",
-        "assessmentVersion",
-        "published",
-        "requiredForCompletion"
+        "contentVersion"
       ],
       "additionalProperties": false
     },

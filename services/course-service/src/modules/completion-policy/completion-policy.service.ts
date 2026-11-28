@@ -332,6 +332,35 @@ export class CompletionPolicyService {
         status: In(['ACTIVE', 'COMPLETED']),
       });
       if (!enrollment) throw new ForbiddenException('Enrollment required');
+      const contentVersion = enrollment.contentVersion;
+      if (
+        !Number.isSafeInteger(contentVersion) ||
+        contentVersion < 1 ||
+        contentVersion > course.contentVersion
+      )
+        throw new ConflictException({
+          code: 'CONTENT_VERSION_MISMATCH',
+          message: 'The enrolled course content version is unavailable',
+          details: {},
+        });
+      const revision = await this.revisions.findOneBy({
+        courseId,
+        contentVersion,
+        status: 'PUBLISHED',
+      });
+      const originalVersion =
+        course.initialPublishedContentVersion ??
+        (course.publishedRevisionId ? undefined : course.contentVersion);
+      if (!revision && contentVersion !== originalVersion)
+        throw new ConflictException({
+          code: 'CONTENT_VERSION_MISMATCH',
+          message: 'The enrolled course content version is unavailable',
+          details: {},
+        });
+      return Object.assign(new Course(), course, {
+        contentVersion,
+        publishedRevisionId: revision?.id ?? null,
+      });
     }
     return course;
   }
