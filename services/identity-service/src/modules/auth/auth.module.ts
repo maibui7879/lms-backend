@@ -11,13 +11,19 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { EmailOtpEntity } from './entities/email-otp.entity';
 import { RefreshTokenEntity } from './entities/refresh-token.entity';
+import { EmailOutboxWorker } from '../mail/email-outbox.worker';
+import { EmailOutboxEntity } from '../mail/entities/email-outbox.entity';
 
 @Module({
   imports: [
     ConfigModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     UsersModule,
-    TypeOrmModule.forFeature([EmailOtpEntity, RefreshTokenEntity]),
+    TypeOrmModule.forFeature([
+      EmailOtpEntity,
+      RefreshTokenEntity,
+      EmailOutboxEntity,
+    ]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -47,7 +53,14 @@ import { RefreshTokenEntity } from './entities/refresh-token.entity';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, MailService, JwtStrategy, JwtAuthGuard, RolesGuard],
+  providers: [
+    AuthService,
+    MailService,
+    EmailOutboxWorker,
+    JwtStrategy,
+    JwtAuthGuard,
+    RolesGuard,
+  ],
   exports: [AuthService, JwtModule, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}

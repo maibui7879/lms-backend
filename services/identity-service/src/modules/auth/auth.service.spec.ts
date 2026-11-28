@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as crypto from 'crypto';
+import { DataSource } from 'typeorm';
 import { MailService } from '../mail/mail.service';
 import { UserEntity } from '../users/entities/user.entity';
 import { UserStatus, UsersService } from '../users/users.service';
@@ -68,6 +69,22 @@ describe('AuthService - Refresh Rotation & Reuse Detection', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
+        {
+          provide: DataSource,
+          useValue: {
+            transaction: jest.fn(
+              async (cb: (manager: unknown) => Promise<unknown>) =>
+                cb({
+                  getRepository: jest.fn().mockReturnValue({
+                    update: jest.fn(),
+                    create: jest.fn((v: unknown) => v),
+                    save: jest.fn(async (v: unknown) => v),
+                    findOne: jest.fn(),
+                  }),
+                }),
+            ),
+          },
+        },
         {
           provide: UsersService,
           useValue: {
@@ -139,7 +156,6 @@ describe('AuthService - Refresh Rotation & Reuse Detection', () => {
     expect(result.tokenType).toBe('Bearer');
     expect(result.expiresIn).toBe(900);
 
-    // Token cũ phải được đánh dấu revokedAt và trỏ sang token mới
     expect(storedToken.revokedAt).toBeInstanceOf(Date);
     expect(storedToken.replacedByTokenId).toBe('new-token-uuid');
     expect(tokenRepoMock.save).toHaveBeenCalledTimes(2);
@@ -161,7 +177,6 @@ describe('AuthService - Refresh Rotation & Reuse Detection', () => {
       UnauthorizedException,
     );
 
-    // Phải thu hồi toàn bộ token đang hoạt động thuộc familyId bị lộ
     expect(tokenRepoMock.update).toHaveBeenCalledWith(
       expect.objectContaining({ familyId: 'compromised-family-id' }),
       expect.objectContaining({ revokedAt: expect.any(Date) }),
