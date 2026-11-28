@@ -10,8 +10,12 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as argon2 from 'argon2';
 import * as crypto from 'crypto';
-import { EntityManager, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
 import { JwtAccessPayload } from '../../common/auth/jwt-payload.interface';
+import {
+  EmailOutboxEntity,
+  EmailOutboxType,
+} from '../mail/entities/email-outbox.entity';
 import { MailService } from '../mail/mail.service';
 import { UserEntity } from '../users/entities/user.entity';
 import {
@@ -32,6 +36,7 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly mailService: MailService,
     private readonly configService: ConfigService,
+    private readonly dataSource: DataSource,
     @InjectRepository(EmailOtpEntity)
     private readonly otpRepo: Repository<EmailOtpEntity>,
     @InjectRepository(RefreshTokenEntity)
@@ -186,38 +191,61 @@ export class AuthService {
     };
   }
 
-  private async issueAndSendOtp(
-    email: string,
-    displayName: string,
+  private async enqueueOtpWithOutbox(
+    manager: EntityManager,
+    params: {
+      email: string;
+      displayName: string;
+      purpose: 'VERIFY_EMAIL' | 'RESET_PASSWORD';
+      outboxType: EmailOutboxType;
+    },
   ): Promise<void> {
-    const normalizedEmail = this.usersService.normalizeEmail(email);
+    const normalizedEmail = this.usersService.normalizeEmail(params.email);
     const ttlMinutes = Number(
       this.configService.get<number>('OTP_TTL_MINUTES', 10),
     );
+    const maxAttempts = Number(
+      this.configService.get<number>('EMAIL_OUTBOX_MAX_ATTEMPTS', 5),
+    );
 
-    await this.otpRepo.update(
-      { email: normalizedEmail, purpose: 'VERIFY_EMAIL', usedAt: IsNull() },
+    const otpRepository = manager.getRepository(EmailOtpEntity);
+    const outboxRepository = manager.getRepository(EmailOutboxEntity);
+
+    await otpRepository.update(
+      { email: normalizedEmail, purpose: params.purpose, usedAt: IsNull() },
       { usedAt: new Date() },
     );
 
     const otpCode = crypto.randomInt(100000, 1000000).toString();
     const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
 
-    const otpEntity = this.otpRepo.create({
-      email: normalizedEmail,
-      purpose: 'VERIFY_EMAIL',
-      otpHash: this.hashOtp(otpCode),
-      expiresAt,
-      usedAt: null,
-      attempts: 0,
-    });
-    await this.otpRepo.save(otpEntity);
+    await otpRepository.save(
+      otpRepository.create({
+        email: normalizedEmail,
+        purpose: params.purpose,
+        otpHash: this.hashOtp(otpCode),
+        expiresAt,
+        usedAt: null,
+        attempts: 0,
+      }),
+    );
 
-    await this.mailService.sendOtpEmail(
-      normalizedEmail,
-      displayName,
-      otpCode,
-      ttlMinutes,
+    await outboxRepository.save(
+      outboxRepository.create({
+        type: params.outboxType,
+        toEmail: normalizedEmail,
+        payload: {
+          displayName: params.displayName,
+          otpCode,
+          ttlMinutes,
+        },
+        status: 'PENDING',
+        attempts: 0,
+        maxAttempts,
+        nextAttemptAt: new Date(),
+        sentAt: null,
+        lastError: null,
+      }),
     );
   }
 
@@ -229,15 +257,27 @@ export class AuthService {
     const displayName =
       dto.displayName?.trim() || dto.email.split('@')[0].trim();
 
-    const user = await this.usersService.createUser({
-      email: dto.email,
-      passwordHash,
-      displayName,
-      role: Role.STUDENT,
-      status: AccountStatus.INACTIVE,
-    });
+    const user = await this.dataSource.transaction(async (manager) => {
+      const createdUser = await this.usersService.createUser(
+        {
+          email: dto.email,
+          passwordHash,
+          displayName,
+          role: Role.STUDENT,
+          status: AccountStatus.INACTIVE,
+        },
+        manager,
+      );
 
-    await this.issueAndSendOtp(user.email, user.displayName);
+      await this.enqueueOtpWithOutbox(manager, {
+        email: createdUser.email,
+        displayName: createdUser.displayName,
+        purpose: 'VERIFY_EMAIL',
+        outboxType: 'VERIFY_EMAIL_OTP',
+      });
+
+      return createdUser;
+    });
 
     return this.toUserProfile(user);
   }
@@ -309,7 +349,14 @@ export class AuthService {
       });
     }
 
-    await this.issueAndSendOtp(user.email, user.displayName);
+    await this.dataSource.transaction(async (manager) => {
+      await this.enqueueOtpWithOutbox(manager, {
+        email: user.email,
+        displayName: user.displayName,
+        purpose: 'VERIFY_EMAIL',
+        outboxType: 'VERIFY_EMAIL_OTP',
+      });
+    });
 
     return {
       message: 'A new OTP has been sent to your email',
@@ -326,35 +373,14 @@ export class AuthService {
       };
     }
 
-    const ttlMinutes = Number(
-      this.configService.get<number>('OTP_TTL_MINUTES', 10),
-    );
-
-    await this.otpRepo.update(
-      { email: normalizedEmail, purpose: 'RESET_PASSWORD', usedAt: IsNull() },
-      { usedAt: new Date() },
-    );
-
-    const otpCode = crypto.randomInt(100000, 1000000).toString();
-    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
-
-    await this.otpRepo.save(
-      this.otpRepo.create({
+    await this.dataSource.transaction(async (manager) => {
+      await this.enqueueOtpWithOutbox(manager, {
         email: normalizedEmail,
+        displayName: user.displayName,
         purpose: 'RESET_PASSWORD',
-        otpHash: this.hashOtp(otpCode),
-        expiresAt,
-        usedAt: null,
-        attempts: 0,
-      }),
-    );
-
-    await this.mailService.sendPasswordResetEmail(
-      normalizedEmail,
-      user.displayName,
-      otpCode,
-      ttlMinutes,
-    );
+        outboxType: 'RESET_PASSWORD_OTP',
+      });
+    });
 
     return {
       message: 'If the email exists, a password reset code has been sent',

@@ -4,18 +4,28 @@ import * as nodemailer from 'nodemailer';
 
 @Injectable()
 export class MailService {
-  [x: string]: any;
-  sendVerificationOtp(email: string, code: string, ttlMinutes: number) {
-    throw new Error('Method not implemented.');
-  }
   private readonly logger = new Logger(MailService.name);
   private readonly transporter: nodemailer.Transporter;
 
   constructor(private readonly config: ConfigService) {
+    const port = Number(this.config.get<string>('SMTP_PORT', '587'));
+    const connectionTimeout = Number(
+      this.config.get<string>('SMTP_CONNECTION_TIMEOUT_MS', '5000'),
+    );
+    const greetingTimeout = Number(
+      this.config.get<string>('SMTP_GREETING_TIMEOUT_MS', '5000'),
+    );
+    const socketTimeout = Number(
+      this.config.get<string>('SMTP_SOCKET_TIMEOUT_MS', '10000'),
+    );
+
     this.transporter = nodemailer.createTransport({
       host: this.config.get<string>('SMTP_HOST', 'smtp.gmail.com'),
-      port: Number(this.config.get<string>('SMTP_PORT', '587')),
-      secure: false,
+      port,
+      secure: port === 465,
+      connectionTimeout,
+      greetingTimeout,
+      socketTimeout,
       auth: {
         user: this.config.get<string>('SMTP_USER'),
         pass: this.config.get<string>('SMTP_PASS'),
@@ -28,7 +38,7 @@ export class MailService {
     fullName: string,
     otpCode: string,
     ttlMinutes: number,
-  ) {
+  ): Promise<void> {
     const from = this.config.get<string>('SMTP_USER');
     try {
       await this.transporter.sendMail({
@@ -58,15 +68,23 @@ export class MailService {
     otpCode: string,
     ttlMinutes: number,
   ): Promise<void> {
-    await this.transporter.sendMail({
-      from: this.config.get<string>('SMTP_USER'),
-      to,
-      subject: '[LMS] Mã xác nhận đặt lại mật khẩu',
-      html: `
-        <p>Xin chào <b>${displayName}</b>,</p>
-        <p>Mã OTP đặt lại mật khẩu của bạn là: <b style="font-size:20px">${otpCode}</b></p>
-        <p>Mã có hiệu lực trong <b>${ttlMinutes} phút</b>. Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.</p>
-      `,
-    });
+    const from = this.config.get<string>('SMTP_USER');
+    try {
+      await this.transporter.sendMail({
+        from: `"LMS Support" <${from}>`,
+        to,
+        subject: '[LMS] Mã xác nhận đặt lại mật khẩu',
+        html: `
+          <div style="font-family: Arial, sans-serif; line-height: 1.6;">
+            <p>Xin chào <b>${displayName}</b>,</p>
+            <p>Mã OTP đặt lại mật khẩu của bạn là: <b style="font-size:20px">${otpCode}</b></p>
+            <p>Mã có hiệu lực trong <b>${ttlMinutes} phút</b>. Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.</p>
+          </div>
+        `,
+      });
+    } catch (error) {
+      this.logger.error(`Failed to send password reset email to ${to}`, error);
+      throw error;
+    }
   }
 }

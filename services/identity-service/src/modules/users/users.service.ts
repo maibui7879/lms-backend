@@ -116,26 +116,32 @@ export class UsersService {
     return this.userRepo.findOne({ where: { id } });
   }
 
-  async createUser(input: CreateUserInput): Promise<UserEntity> {
+  async createUser(
+    input: CreateUserInput,
+    manager?: EntityManager,
+  ): Promise<UserEntity> {
+    const repo = manager ? manager.getRepository(UserEntity) : this.userRepo;
     const normalizedEmail = this.normalizeEmail(input.email);
-    const existing = await this.findByEmail(normalizedEmail);
+
+    const existing = await repo.findOne({
+      where: { email: normalizedEmail },
+    });
     if (existing) {
       throw new ConflictException({
-        code: 'EMAIL_ALREADY_EXISTS',
+        code: 'EMAIL_EXISTS',
         message: 'Email is already registered',
       });
     }
 
-    const user = this.userRepo.create({
+    const user = repo.create({
       email: normalizedEmail,
       passwordHash: input.passwordHash,
       displayName: input.displayName.trim(),
-      role: input.role ?? 'STUDENT',
-      status: input.status ?? UserStatus.ACTIVE,
-      version: 1,
-    } as DeepPartial<UserEntity>) as UserEntity;
+      role: input.role ?? Role.STUDENT,
+      status: input.status ?? UserStatus.INACTIVE,
+    });
 
-    return this.userRepo.save(user) as Promise<UserEntity>;
+    return repo.save(user);
   }
 
   async findOrCreateOAuthUser(input: {
