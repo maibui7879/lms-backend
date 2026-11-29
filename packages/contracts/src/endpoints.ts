@@ -982,9 +982,9 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     path: '/api/v1/attempts/me',
     access: 'AUTHENTICATED',
     description:
-      'Liệt kê các attempt của chính user, có thể lọc theo quizId và phân trang; response không chứa đáp án chi tiết.',
+      'Liệt kê lịch sử attempt của chính user, mới nhất trước; có thể lọc theo quizId và phân trang. Mỗi dòng có tên quiz, thời gian bắt đầu/kết thúc, trạng thái, điểm và đạt/trượt; chưa chấm thì điểm là null. Không chứa đáp án chi tiết.',
     query: 'AttemptQuery',
-    response: 'QuizAttemptData',
+    response: 'QuizAttemptSummaryData',
     list: true,
     success: 200,
   },

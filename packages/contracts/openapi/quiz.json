@@ -1492,7 +1492,7 @@
         "tags": [
           "quiz"
         ],
-        "description": "Role sử dụng: AUTHENTICATED. Liệt kê các attempt của chính user, có thể lọc theo quizId và phân trang; response không chứa đáp án chi tiết.",
+        "description": "Role sử dụng: AUTHENTICATED. Liệt kê lịch sử attempt của chính user, mới nhất trước; có thể lọc theo quizId và phân trang. Mỗi dòng có tên quiz, thời gian bắt đầu/kết thúc, trạng thái, điểm và đạt/trượt; chưa chấm thì điểm là null. Không chứa đáp án chi tiết.",
         "x-access-policy": "AUTHENTICATED",
         "security": [
           {
@@ -1565,7 +1565,7 @@
                         "items": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/components/schemas/QuizAttemptData"
+                            "$ref": "#/components/schemas/QuizAttemptSummaryData"
                           }
                         },
                         "page": {
@@ -9926,6 +9926,160 @@
             "const": "SUBMITTED"
           }
         ]
+      },
+      "QuizAttemptSummaryData": {
+        "type": "object",
+        "properties": {
+          "attemptId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quizId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quizTitle": {
+            "type": "string"
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assessmentVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "attemptStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "IN_PROGRESS"
+              },
+              {
+                "type": "string",
+                "const": "SUBMITTED"
+              },
+              {
+                "type": "string",
+                "const": "EXPIRED"
+              }
+            ]
+          },
+          "gradingStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "GRADED"
+              },
+              {
+                "type": "string",
+                "const": "NOT_GRADED"
+              }
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number",
+                "minimum": 0
+              }
+            ]
+          },
+          "maxScore": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMinimum": 0
+              }
+            ]
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          },
+          "gradedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          }
+        },
+        "required": [
+          "attemptId",
+          "quizId",
+          "quizTitle",
+          "courseId",
+          "assessmentVersion",
+          "attemptStatus",
+          "gradingStatus",
+          "startedAt",
+          "expiresAt",
+          "submittedAt",
+          "finishedAt",
+          "revision",
+          "score",
+          "maxScore",
+          "passed",
+          "gradedAt"
+        ],
+        "additionalProperties": false
       },
       "QuizData": {
         "anyOf": [

@@ -11,10 +11,13 @@ import { createHash, randomInt } from 'node:crypto';
 import { parseContract } from '@lms/contracts';
 import type {
   ApiResponse,
+  AttemptQuery,
   AuthUser,
+  PageData,
   QuestionDeliveryDTO,
   QuizData,
   QuizAttemptData,
+  QuizAttemptSummaryData,
   QuizResultV2Data,
   QuizReviewData,
   SaveAnswersRequest,
@@ -57,6 +60,53 @@ export class QuizAttemptService {
     private readonly course: CourseClient,
     private readonly learning: LearningClient,
   ) {}
+
+  async listMine(
+    query: AttemptQuery,
+    user: AuthUser,
+  ): Promise<PageData<QuizAttemptSummaryData>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = query.quizId
+      ? { userId: user.id, quizId: query.quizId }
+      : { userId: user.id };
+    const [attempts, total] = await this.quizzes.manager
+      .getRepository(QuizAttempt)
+      .findAndCount({
+        where,
+        relations: { quiz: true },
+        order: { startedAt: 'DESC', id: 'DESC' },
+        skip: (page - 1) * limit,
+        take: limit,
+      });
+    const items = attempts.map((attempt) => {
+      const result = this.result(attempt);
+      return parseContract('QuizAttemptSummaryData', {
+        attemptId: attempt.id,
+        quizId: attempt.quizId,
+        quizTitle: attempt.quiz.title,
+        courseId: attempt.courseId,
+        assessmentVersion: attempt.assessmentVersion,
+        attemptStatus: attempt.attemptStatus,
+        gradingStatus: attempt.gradingStatus,
+        startedAt: attempt.startedAt.toISOString(),
+        expiresAt: attempt.expiresAt.toISOString(),
+        submittedAt: attempt.submittedAt?.toISOString() ?? null,
+        finishedAt:
+          attempt.attemptStatus === 'SUBMITTED'
+            ? (attempt.submittedAt?.toISOString() ?? null)
+            : attempt.attemptStatus === 'EXPIRED'
+              ? attempt.expiresAt.toISOString()
+              : null,
+        revision: attempt.revision,
+        score: result.score,
+        maxScore: result.maxScore,
+        passed: result.passed,
+        gradedAt: result.gradedAt,
+      });
+    });
+    return { items, page, limit, total };
+  }
 
   async getReview(id: string, user: AuthUser): Promise<QuizReviewData> {
     const attempt = await this.quizzes.manager

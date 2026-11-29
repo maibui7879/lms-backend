@@ -145,6 +145,7 @@ export interface SchemaTypes {
   QuizAnswer: Contracts.QuizAnswer;
   QuizAttemptData: Contracts.QuizAttemptData;
   QuizAttemptStatus: Contracts.QuizAttemptStatus;
+  QuizAttemptSummaryData: Contracts.QuizAttemptSummaryData;
   QuizData: Contracts.QuizData;
   QuizPlacement: Contracts.QuizPlacement;
   QuizPolicy: Contracts.QuizPolicy;

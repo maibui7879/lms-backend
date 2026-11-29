@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -15,8 +16,11 @@ import { CurrentUser } from '@lms/auth';
 import { parseContract } from '@lms/contracts';
 import type {
   ApiResponse,
+  AttemptQuery,
   AuthUser,
+  PageData,
   QuizAttemptData,
+  QuizAttemptSummaryData,
   QuizResultV2Data,
   QuizReviewData,
   SaveAnswersRequest,
@@ -27,11 +31,24 @@ import type { Request } from 'express';
 import { QuizAuthGuard } from '../../common/auth/quiz-auth.guard';
 import { apiResponse } from '../../common/api-response';
 import { QuizAttemptService } from './quiz-attempt.service';
+import { AttemptQueryPipe } from './attempt-query.pipe';
 
 @Controller('api/v1/attempts')
 @UseGuards(QuizAuthGuard)
 export class QuizAnswerController {
   constructor(private readonly attempts: QuizAttemptService) {}
+
+  @Get('me')
+  async listMine(
+    @Query(AttemptQueryPipe) query: AttemptQuery,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ): Promise<ApiResponse<PageData<QuizAttemptSummaryData>>> {
+    return apiResponse(
+      await this.attempts.listMine(query, user),
+      String(request.headers['x-request-id']),
+    );
+  }
 
   @Get(':id/review')
   async review(

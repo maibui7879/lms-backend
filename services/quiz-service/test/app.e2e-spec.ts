@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
+import type { ExecutionContext } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppController } from '../src/app.controller';
@@ -12,6 +13,9 @@ import { QuizService } from '../src/modules/quiz/quiz.service';
 import { QuizAttemptController } from '../src/modules/quiz-attempt/quiz-attempt.controller';
 import { QuizAttemptService } from '../src/modules/quiz-attempt/quiz-attempt.service';
 import { QuizAnswerController } from '../src/modules/quiz-attempt/quiz-answer.controller';
+import { QuizAuthGuard } from '../src/common/auth/quiz-auth.guard';
+import { QuizStatisticController } from '../src/modules/quiz-statistic/quiz-statistic.controller';
+import { QuizStatisticService } from '../src/modules/quiz-statistic/quiz-statistic.service';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -25,6 +29,7 @@ describe('AppController (e2e)', () => {
         QuizController,
         QuizAttemptController,
         QuizAnswerController,
+        QuizStatisticController,
       ],
       providers: [
         AppService,
@@ -39,9 +44,14 @@ describe('AppController (e2e)', () => {
             get: jest.fn(),
             getResult: jest.fn(),
             getReview: jest.fn(),
+            listMine: jest.fn(),
             saveAnswers: jest.fn(),
             submit: jest.fn(),
           },
+        },
+        {
+          provide: QuizStatisticService,
+          useValue: { listLearnerAssessments: jest.fn() },
         },
         {
           provide: TypeOrmHealthIndicator,
@@ -52,7 +62,20 @@ describe('AppController (e2e)', () => {
           },
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(QuizAuthGuard)
+      .useValue({
+        canActivate: (context: ExecutionContext) => {
+          context.switchToHttp().getRequest<{ user?: unknown }>().user = {
+            id: '11111111-1111-4111-8111-111111111111',
+            email: 'student@example.com',
+            role: 'STUDENT',
+            status: 'ACTIVE',
+          };
+          return true;
+        },
+      })
+      .compile();
 
     app = moduleFixture.createNestApplication();
     setupSwagger(app);
@@ -72,6 +95,57 @@ describe('AppController (e2e)', () => {
       .expect(200)
       .expect((response) => {
         expect(response.body.status).toBe('ok');
+      });
+  });
+
+  it('/api/v1/attempts/me (GET) matches the history route and parses pagination', () => {
+    const listMine = jest.spyOn(app.get(QuizAttemptService), 'listMine');
+    listMine.mockResolvedValue({ items: [], page: 2, limit: 5, total: 0 });
+    return request(app.getHttpServer())
+      .get('/api/v1/attempts/me?page=2&limit=5')
+      .expect(200)
+      .expect((response) => {
+        expect(response.body.data).toEqual({
+          items: [],
+          page: 2,
+          limit: 5,
+          total: 0,
+        });
+        expect(listMine).toHaveBeenCalledWith(
+          { page: 2, limit: 5 },
+          expect.objectContaining({
+            id: '11111111-1111-4111-8111-111111111111',
+          }),
+        );
+      });
+  });
+
+  it('/api/v1/courses/:id/assessments (GET) parses pagination', () => {
+    const list = jest.spyOn(
+      app.get(QuizStatisticService),
+      'listLearnerAssessments',
+    );
+    list.mockResolvedValue({ items: [], page: 2, limit: 5, total: 0 });
+    return request(app.getHttpServer())
+      .get(
+        '/api/v1/courses/22222222-2222-4222-8222-222222222222/assessments?page=2&limit=5',
+      )
+      .expect(200)
+      .expect((response) => {
+        expect(response.body.data).toEqual({
+          items: [],
+          page: 2,
+          limit: 5,
+          total: 0,
+        });
+        expect(list).toHaveBeenCalledWith(
+          '22222222-2222-4222-8222-222222222222',
+          { page: 2, limit: 5 },
+          expect.objectContaining({
+            id: '11111111-1111-4111-8111-111111111111',
+          }),
+          expect.objectContaining({ requestId: expect.any(String) }),
+        );
       });
   });
 
@@ -97,6 +171,13 @@ describe('AppController (e2e)', () => {
             .data.$ref,
         ).toBe('#/components/schemas/QuizData');
         expect(operation.operationId).toBe('createQuiz');
+        const courseAssessments =
+          response.body.paths['/api/v1/courses/{id}/assessments'].get;
+        expect(courseAssessments.operationId).toBe('listLearnerAssessments');
+        expect(
+          courseAssessments.responses['200'].content['application/json'].schema
+            .properties.data.properties.items.items.$ref,
+        ).toBe('#/components/schemas/LearnerAssessmentSummary');
         expect(operation.security).toEqual([{ bearerAuth: [] }]);
         expect(
           operation.requestBody.content['application/json'].schema.$ref,
@@ -162,6 +243,26 @@ describe('AppController (e2e)', () => {
           response.body.paths['/api/v1/attempts/{id}/result'].get;
         const getReview =
           response.body.paths['/api/v1/attempts/{id}/review'].get;
+        const mine = response.body.paths['/api/v1/attempts/me'].get;
+        const statistics =
+          response.body.paths['/api/v1/quizzes/{id}/statistics'].get;
+        expect(statistics.operationId).toBe('getQuizStatistics');
+        expect(
+          statistics.responses['200'].content['application/json'].schema
+            .properties.data.$ref,
+        ).toBe('#/components/schemas/QuizStatisticsData');
+        expect(mine.operationId).toBe('listMyAttempts');
+        expect(mine.parameters).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ name: 'quizId', in: 'query' }),
+            expect.objectContaining({ name: 'page', in: 'query' }),
+            expect.objectContaining({ name: 'limit', in: 'query' }),
+          ]),
+        );
+        expect(
+          mine.responses['200'].content['application/json'].schema.properties
+            .data.properties.items.items.$ref,
+        ).toBe('#/components/schemas/QuizAttemptSummaryData');
         expect(getReview.operationId).toBe('getQuizReview');
         expect(
           response.body.components.schemas.QuestionReviewData.required,

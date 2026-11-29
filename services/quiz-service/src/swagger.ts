@@ -346,6 +346,34 @@ export function setupSwagger(app: INestApplication): OpenAPIObject {
     );
   }
 
+  const listMyAttempts = document.paths['/api/v1/attempts/me']?.get;
+  if (listMyAttempts) {
+    const contract = quizContract.paths['/api/v1/attempts/me'].get;
+    const { responses, ...operation } = contract;
+    Object.assign(listMyAttempts, operation);
+    listMyAttempts.responses = Object.fromEntries(
+      Object.entries(responses).map(([status, response]) => [
+        status,
+        status === '200'
+          ? response
+          : {
+              ...response,
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiErrorResponse' },
+                },
+              },
+            },
+      ]),
+    );
+    document.components ??= {};
+    document.components.schemas = Object.assign(
+      {},
+      document.components.schemas,
+      quizContract.components.schemas,
+    );
+  }
+
   const getQuizResult = document.paths['/api/v1/attempts/{id}/result']?.get;
   if (getQuizResult) {
     const contract = quizContract.paths['/api/v1/attempts/{id}/result'].get;
@@ -380,6 +408,64 @@ export function setupSwagger(app: INestApplication): OpenAPIObject {
     const { responses, ...operation } = contract;
     Object.assign(getQuizReview, operation);
     getQuizReview.responses = Object.fromEntries(
+      Object.entries(responses).map(([status, response]) => [
+        status,
+        status === '200'
+          ? response
+          : {
+              ...response,
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiErrorResponse' },
+                },
+              },
+            },
+      ]),
+    );
+    document.components ??= {};
+    document.components.schemas = Object.assign(
+      {},
+      document.components.schemas,
+      quizContract.components.schemas,
+    );
+  }
+
+  const getQuizStatistics =
+    document.paths['/api/v1/quizzes/{id}/statistics']?.get;
+  if (getQuizStatistics) {
+    const contract = quizContract.paths['/api/v1/quizzes/{id}/statistics'].get;
+    const { responses, ...operation } = contract;
+    Object.assign(getQuizStatistics, operation);
+    getQuizStatistics.responses = Object.fromEntries(
+      Object.entries(responses).map(([status, response]) => [
+        status,
+        status === '200'
+          ? response
+          : {
+              ...response,
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiErrorResponse' },
+                },
+              },
+            },
+      ]),
+    );
+    document.components ??= {};
+    document.components.schemas = Object.assign(
+      {},
+      document.components.schemas,
+      quizContract.components.schemas,
+    );
+  }
+
+  const listLearnerAssessments =
+    document.paths['/api/v1/courses/{id}/assessments']?.get;
+  if (listLearnerAssessments) {
+    const contract = quizContract.paths['/api/v1/courses/{id}/assessments'].get;
+    const { responses, ...operation } = contract;
+    Object.assign(listLearnerAssessments, operation);
+    listLearnerAssessments.responses = Object.fromEntries(
       Object.entries(responses).map(([status, response]) => [
         status,
         status === '200'
