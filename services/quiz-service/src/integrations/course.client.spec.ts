@@ -118,6 +118,29 @@ describe('CourseClient', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('reads the public outline and completion policy without Course internal access', async () => {
+    const policy = {
+      courseId,
+      contentVersion: 1,
+      requiredItemIds: ['00000000-0000-4000-8000-000000000221'],
+      requiredAssessments: [],
+      chapterPolicies: [],
+      sequence: 'SEQUENTIAL',
+      assessmentRule: 'ANY_PASSED_ATTEMPT_SAME_VERSION',
+      certificateEnabled: false,
+    };
+    fetchMock
+      .mockResolvedValueOnce(outlineResponse())
+      .mockResolvedValueOnce(outlineResponse(policy));
+    await expect(
+      new CourseClient().learningStructure(courseId, 1, context),
+    ).resolves.toEqual({ outline, completionPolicy: policy });
+    expect(fetchMock.mock.calls.map(([url]) => url.toString())).toEqual([
+      `http://course.test/api/v1/courses/${courseId}/outline`,
+      `http://course.test/api/v1/courses/${courseId}/completion-policy`,
+    ]);
+  });
+
   it('checks ownership and placement using the authenticated Course APIs', async () => {
     fetchMock
       .mockResolvedValueOnce(reviewsResponse())

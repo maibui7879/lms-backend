@@ -9,6 +9,9 @@ import { HealthController } from '../src/health/health.controller';
 import { setupSwagger } from '../src/swagger';
 import { QuizController } from '../src/modules/quiz/quiz.controller';
 import { QuizService } from '../src/modules/quiz/quiz.service';
+import { QuizAttemptController } from '../src/modules/quiz-attempt/quiz-attempt.controller';
+import { QuizAttemptService } from '../src/modules/quiz-attempt/quiz-attempt.service';
+import { QuizAnswerController } from '../src/modules/quiz-attempt/quiz-answer.controller';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -16,10 +19,20 @@ describe('AppController (e2e)', () => {
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [TerminusModule],
-      controllers: [AppController, HealthController, QuizController],
+      controllers: [
+        AppController,
+        HealthController,
+        QuizController,
+        QuizAttemptController,
+        QuizAnswerController,
+      ],
       providers: [
         AppService,
         { provide: QuizService, useValue: { create: jest.fn() } },
+        {
+          provide: QuizAttemptService,
+          useValue: { start: jest.fn(), saveAnswers: jest.fn() },
+        },
         {
           provide: TypeOrmHealthIndicator,
           useValue: {
@@ -89,6 +102,47 @@ describe('AppController (e2e)', () => {
         expect(
           operation.responses['422'].content['application/json'].schema.$ref,
         ).toBe('#/components/schemas/ApiErrorResponse');
+
+        const start = response.body.paths['/api/v1/quizzes/{id}/attempts'].post;
+        expect(start.operationId).toBe('startAttempt');
+        expect(start.parameters).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              name: 'Idempotency-Key',
+              required: true,
+            }),
+          ]),
+        );
+        expect(start.requestBody.content['application/json'].schema.$ref).toBe(
+          '#/components/schemas/StartAttemptRequest',
+        );
+        expect(Object.keys(start.responses)).toEqual([
+          '201',
+          '400',
+          '401',
+          '403',
+          '404',
+          '409',
+          '422',
+          '503',
+          '504',
+        ]);
+        expect(
+          start.responses['201'].content['application/json'].schema.properties
+            .data.$ref,
+        ).toBe('#/components/schemas/StartAttemptData');
+        expect(
+          start.responses['409'].content['application/json'].schema.$ref,
+        ).toBe('#/components/schemas/ApiErrorResponse');
+        const save = response.body.paths['/api/v1/attempts/{id}/answers'].put;
+        expect(save.operationId).toBe('saveAnswers');
+        expect(save.requestBody.content['application/json'].schema.$ref).toBe(
+          '#/components/schemas/SaveAnswersRequest',
+        );
+        expect(
+          save.responses['200'].content['application/json'].schema.properties
+            .data.$ref,
+        ).toBe('#/components/schemas/QuizAttemptData');
       });
   });
 

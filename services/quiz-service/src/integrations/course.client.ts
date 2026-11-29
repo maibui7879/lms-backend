@@ -3,6 +3,8 @@ import { ERROR_HTTP_STATUS, parseContract } from '@lms/contracts';
 import { createInternalServiceToken } from '../common/auth/identity-service-token';
 import type {
   CourseOutlineData,
+  CourseAccessData,
+  CourseLearningStructure,
   CreateQuizRequest,
   DomainErrorCode,
 } from '@lms/contracts';
@@ -19,7 +21,7 @@ export class CourseClient {
     quiz: CreateQuizRequest & { id: string; assessmentVersion: number },
     userId: string,
     context: CourseRequestContext,
-  ): Promise<void> {
+  ): Promise<Extract<CourseAccessData, { allowed: true }>> {
     const local = ['development', 'test'].includes(process.env.NODE_ENV ?? '');
     const token = local
       ? process.env.COURSE_SERVICE_TOKEN?.trim()
@@ -100,6 +102,49 @@ export class CourseClient {
         'QUIZ_NOT_AVAILABLE',
         'Quiz is not available in this course content',
       );
+    return access;
+  }
+
+  async learningStructure(
+    courseId: string,
+    contentVersion: number,
+    context: CourseRequestContext,
+  ): Promise<CourseLearningStructure> {
+    const outline = this.parseOutline(
+      await this.get(
+        `/api/v1/courses/${courseId}/outline`,
+        context,
+        'FORBIDDEN',
+      ),
+      courseId,
+    );
+    let policy: CourseLearningStructure['completionPolicy'];
+    try {
+      policy = parseContract(
+        'CourseCompletionPolicy',
+        await this.get(
+          `/api/v1/courses/${courseId}/completion-policy`,
+          context,
+          'FORBIDDEN',
+        ),
+      );
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw this.domainError(
+        'SERVICE_UNAVAILABLE',
+        'Course returned invalid completion policy',
+      );
+    }
+    if (
+      outline.contentVersion !== contentVersion ||
+      policy.courseId !== courseId ||
+      policy.contentVersion !== contentVersion
+    )
+      throw this.domainError(
+        'CONTENT_VERSION_MISMATCH',
+        'Course content or policy differs from enrollment version',
+      );
+    return { outline, completionPolicy: policy };
   }
 
   async requirePreviewAccess(

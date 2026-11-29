@@ -36,6 +36,7 @@ export class OutboxEvent {
 
   @Column({
     type: 'enum',
+    enum: ['PENDING', 'SENT', 'FAILED'],
     enumName: 'outbox_status',
     default: 'PENDING',
   })

@@ -72,7 +72,14 @@ export class QuizAttempt {
   gradedAt!: Date | null;
 
   @Column({ name: 'skill_scores', type: 'jsonb', nullable: true })
-  skillScores!: Record<string, unknown> | null;
+  skillScores!:
+    | {
+        skillId: string;
+        score: number;
+        maxScore: number;
+        questionCount: number;
+      }[]
+    | null;
 
   @Column({
     name: 'progress_sync_status',

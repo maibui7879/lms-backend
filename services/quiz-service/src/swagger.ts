@@ -212,6 +212,62 @@ export function setupSwagger(app: INestApplication): OpenAPIObject {
     );
   }
 
+  const startAttempt = document.paths['/api/v1/quizzes/{id}/attempts']?.post;
+  if (startAttempt) {
+    const contract = quizContract.paths['/api/v1/quizzes/{id}/attempts'].post;
+    const { responses, ...operation } = contract;
+    Object.assign(startAttempt, operation);
+    startAttempt.responses = Object.fromEntries(
+      Object.entries(responses).map(([status, response]) => [
+        status,
+        status === '201'
+          ? response
+          : {
+              ...response,
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiErrorResponse' },
+                },
+              },
+            },
+      ]),
+    );
+    document.components ??= {};
+    document.components.schemas = Object.assign(
+      {},
+      document.components.schemas,
+      quizContract.components.schemas,
+    );
+  }
+
+  const saveAnswers = document.paths['/api/v1/attempts/{id}/answers']?.put;
+  if (saveAnswers) {
+    const contract = quizContract.paths['/api/v1/attempts/{id}/answers'].put;
+    const { responses, ...operation } = contract;
+    Object.assign(saveAnswers, operation);
+    saveAnswers.responses = Object.fromEntries(
+      Object.entries(responses).map(([status, response]) => [
+        status,
+        status === '200'
+          ? response
+          : {
+              ...response,
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiErrorResponse' },
+                },
+              },
+            },
+      ]),
+    );
+    document.components ??= {};
+    document.components.schemas = Object.assign(
+      {},
+      document.components.schemas,
+      quizContract.components.schemas,
+    );
+  }
+
   SwaggerModule.setup('docs', app, document, {
     jsonDocumentUrl: 'docs-json',
     customSiteTitle: 'LMS Quiz Service API',
