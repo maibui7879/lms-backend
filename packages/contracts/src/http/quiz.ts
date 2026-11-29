@@ -111,6 +111,9 @@ export interface AttemptQuery extends PageQuery {
 }
 export interface QuestionReviewData {
   questionId: Uuid;
+  type: QuestionDeliveryDTO['type'];
+  prompt: string;
+  choices: ChoiceData[];
   selectedChoiceIds: Uuid[];
   correctChoiceIds: Uuid[];
   pointsAwarded: number;

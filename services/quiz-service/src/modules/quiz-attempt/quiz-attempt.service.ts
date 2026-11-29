@@ -2,6 +2,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -14,7 +15,10 @@ import type {
   QuestionDeliveryDTO,
   QuizData,
   QuizAttemptData,
+  QuizResultV2Data,
+  QuizReviewData,
   SaveAnswersRequest,
+  SubmitAttemptRequest,
   StartAttemptData,
   StartAttemptRequest,
 } from '@lms/contracts';
@@ -29,6 +33,7 @@ import { QuizQuestion } from '../quiz-question/entities/quiz-question.entity';
 import { Quiz } from '../quiz/entities/quiz.entity';
 import { QuizAttempt } from './entities/quiz-attempt.entity';
 import { AttemptAnswer } from './entities/attempt-answer.entity';
+import { gradeAttempt } from './quiz-attempt-grading';
 
 type QuestionSnapshot = QuestionDeliveryDTO & {
   correctChoiceIds: string[];
@@ -52,6 +57,218 @@ export class QuizAttemptService {
     private readonly course: CourseClient,
     private readonly learning: LearningClient,
   ) {}
+
+  async getReview(id: string, user: AuthUser): Promise<QuizReviewData> {
+    const attempt = await this.quizzes.manager
+      .getRepository(QuizAttempt)
+      .findOneBy({ id });
+    if (!attempt)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Attempt was not found',
+        details: {},
+      });
+    if (attempt.userId !== user.id)
+      throw new ForbiddenException({
+        code: 'NOT_ATTEMPT_OWNER',
+        message: 'Only the attempt owner may review this attempt',
+        details: {},
+      });
+    if (
+      attempt.policySnapshot.reviewPolicy !== 'AFTER_SUBMISSION' ||
+      attempt.gradingStatus !== 'GRADED'
+    )
+      throw new ForbiddenException({
+        code: 'REVIEW_NOT_AVAILABLE',
+        message: 'Review is not available for this attempt',
+        details: {},
+      });
+    const saved = await this.quizzes.manager
+      .getRepository(AttemptAnswer)
+      .findBy({ attemptId: id });
+    const answers = new Map(saved.map((answer) => [answer.questionId, answer]));
+    const questions = (attempt.questionsSnapshot as QuestionSnapshot[]).map(
+      (question) => {
+        const answer = answers.get(question.id);
+        if (answer && answer.pointsAwarded === null)
+          throw new InternalServerErrorException({
+            code: 'INTERNAL_ERROR',
+            message: 'Graded answer has no saved points',
+            details: {},
+          });
+        return {
+          questionId: question.id,
+          type: question.type,
+          prompt: question.prompt,
+          choices: question.choices,
+          selectedChoiceIds: answer?.selectedChoiceIds ?? [],
+          correctChoiceIds: question.correctChoiceIds,
+          pointsAwarded: answer ? Number(answer.pointsAwarded) : 0,
+          maxPoints: question.points,
+          explanation: question.explanation,
+        };
+      },
+    );
+    return parseContract('QuizReviewData', {
+      attemptId: attempt.id,
+      assessmentVersion: attempt.assessmentVersion,
+      questions,
+    });
+  }
+
+  async getResult(id: string, user: AuthUser): Promise<QuizResultV2Data> {
+    const attempt = await this.quizzes.manager
+      .getRepository(QuizAttempt)
+      .findOneBy({ id });
+    if (!attempt)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Attempt was not found',
+        details: {},
+      });
+    if (attempt.userId !== user.id)
+      throw new ForbiddenException({
+        code: 'NOT_ATTEMPT_OWNER',
+        message: 'Only the attempt owner may view this result',
+        details: {},
+      });
+    return this.result(attempt);
+  }
+
+  async get(id: string, user: AuthUser): Promise<StartAttemptData> {
+    const attempt = await this.quizzes.manager
+      .getRepository(QuizAttempt)
+      .findOneBy({ id });
+    if (!attempt)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Attempt was not found',
+        details: {},
+      });
+    if (attempt.userId !== user.id)
+      throw new ForbiddenException({
+        code: 'NOT_ATTEMPT_OWNER',
+        message: 'Only the attempt owner may view this attempt',
+        details: {},
+      });
+    const saved = await this.quizzes.manager
+      .getRepository(AttemptAnswer)
+      .findBy({ attemptId: id });
+    const order = new Map(
+      (attempt.questionsSnapshot as QuestionSnapshot[]).map(
+        (question, index) => [question.id, index],
+      ),
+    );
+    const answers = saved
+      .sort(
+        (a, b) =>
+          (order.get(a.questionId) ?? 0) - (order.get(b.questionId) ?? 0),
+      )
+      .map((answer) => ({
+        questionId: answer.questionId,
+        selectedChoiceIds: answer.selectedChoiceIds,
+      }));
+    return this.delivery(attempt, answers);
+  }
+
+  async submit(
+    id: string,
+    body: SubmitAttemptRequest,
+    key: string,
+    user: AuthUser,
+    requestId: string,
+  ): Promise<ApiResponse<QuizResultV2Data>> {
+    return this.quizzes.manager.transaction(async (manager) => {
+      const attempts = manager.getRepository(QuizAttempt);
+      const attempt = await attempts.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!attempt)
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: 'Attempt was not found',
+          details: {},
+        });
+      if (attempt.userId !== user.id)
+        throw new ForbiddenException({
+          code: 'NOT_ATTEMPT_OWNER',
+          message: 'Only the attempt owner may submit',
+          details: {},
+        });
+
+      const keys = manager.getRepository(IdempotencyKey);
+      const storageKey = this.storageKey(id, key);
+      const requestHash = createHash('sha256')
+        .update(
+          JSON.stringify({
+            attemptId: id,
+            expectedRevision: body.expectedRevision,
+          }),
+        )
+        .digest('hex');
+      const previous = await keys.findOneBy({
+        idempotencyKey: storageKey,
+        userId: user.id,
+        operation: 'submitAttempt',
+      });
+      if (previous) {
+        if (
+          previous.resourceId !== id ||
+          previous.requestHash !== requestHash ||
+          !previous.responseBody
+        )
+          throw new ConflictException({
+            code: 'IDEMPOTENCY_CONFLICT',
+            message: 'Idempotency-Key was used with different submit data',
+            details: {},
+          });
+        return previous.responseBody as unknown as ApiResponse<QuizResultV2Data>;
+      }
+
+      if (
+        attempt.expiresAt.getTime() <= Date.now() ||
+        attempt.attemptStatus === 'EXPIRED'
+      )
+        throw new ConflictException({
+          code: 'ATTEMPT_EXPIRED',
+          message: 'Attempt time has ended',
+          details: {},
+        });
+      if (attempt.attemptStatus !== 'IN_PROGRESS')
+        throw new ConflictException({
+          code: 'ATTEMPT_ALREADY_SUBMITTED',
+          message: 'Attempt was already submitted',
+          details: {},
+        });
+      if (attempt.revision !== body.expectedRevision)
+        throw new ConflictException({
+          code: 'REVISION_CONFLICT',
+          message: 'Answers changed since the supplied revision',
+          details: {},
+        });
+
+      await gradeAttempt(manager, attempt, 'SUBMITTED', new Date());
+      const result = this.result(attempt);
+      const response: ApiResponse<QuizResultV2Data> = {
+        data: result,
+        meta: { requestId },
+      };
+      await keys.save(
+        keys.create({
+          idempotencyKey: storageKey,
+          userId: user.id,
+          operation: 'submitAttempt',
+          resourceId: id,
+          requestHash,
+          responseStatus: 200,
+          responseBody: response as unknown as Record<string, unknown>,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        }),
+      );
+      return response;
+    });
+  }
 
   async saveAnswers(
     id: string,
@@ -335,7 +552,10 @@ export class QuizAttemptService {
     });
   }
 
-  private delivery(attempt: QuizAttempt): StartAttemptData {
+  private delivery(
+    attempt: QuizAttempt,
+    answers: StartAttemptData['answers'] = [],
+  ): StartAttemptData {
     const snapshots = attempt.questionsSnapshot as QuestionSnapshot[];
     const questions = snapshots.map((question) =>
       parseContract('QuestionDeliveryDTO', {
@@ -359,9 +579,47 @@ export class QuizAttemptService {
       expiresAt: attempt.expiresAt.toISOString(),
       submittedAt: attempt.submittedAt?.toISOString() ?? null,
       revision: attempt.revision,
-      answers: [],
+      answers,
       questions,
       serverTime: new Date().toISOString(),
+    });
+  }
+
+  private result(attempt: QuizAttempt): QuizResultV2Data {
+    const base = {
+      attemptId: attempt.id,
+      quizId: attempt.quizId,
+      courseId: attempt.courseId,
+      userId: attempt.userId,
+      assessmentVersion: attempt.assessmentVersion,
+      attemptStatus: attempt.attemptStatus,
+      gradingStatus: attempt.gradingStatus,
+    };
+    if (attempt.gradingStatus !== 'GRADED')
+      return parseContract('QuizResultV2Data', {
+        ...base,
+        score: null,
+        maxScore: null,
+        passed: null,
+        gradedAt: null,
+      });
+    if (
+      attempt.score === null ||
+      attempt.maxScore === null ||
+      attempt.passed === null ||
+      attempt.gradedAt === null
+    )
+      throw new InternalServerErrorException({
+        code: 'INTERNAL_ERROR',
+        message: 'Graded attempt has incomplete result data',
+        details: {},
+      });
+    return parseContract('QuizResultV2Data', {
+      ...base,
+      score: Number(attempt.score),
+      maxScore: Number(attempt.maxScore),
+      passed: attempt.passed,
+      gradedAt: attempt.gradedAt.toISOString(),
     });
   }
 

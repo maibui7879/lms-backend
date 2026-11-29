@@ -5,6 +5,7 @@ import { CourseClient } from '../../integrations/course.client';
 import { LearningClient } from '../../integrations/learning.client';
 import { IdempotencyKey } from '../../infrastructure/idempotency/idempotency-key.entity';
 import { OutboxEvent } from '../../infrastructure/outbox/outbox-event.entity';
+import { QuizOutboxPublisher } from '../../infrastructure/outbox/quiz-outbox.publisher';
 import { Quiz } from '../quiz/entities/quiz.entity';
 import { QuizQuestion } from '../quiz-question/entities/quiz-question.entity';
 import { AttemptAnswer } from './entities/attempt-answer.entity';
@@ -30,6 +31,7 @@ import { QuizExpiryWorker } from './quiz-expiry.worker';
   providers: [
     QuizAttemptService,
     QuizExpiryWorker,
+    QuizOutboxPublisher,
     CourseClient,
     LearningClient,
   ],

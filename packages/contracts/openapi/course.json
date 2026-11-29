@@ -12610,6 +12610,28 @@
             "type": "string",
             "format": "uuid"
           },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "SINGLE_CHOICE"
+              },
+              {
+                "type": "string",
+                "const": "MULTIPLE_CHOICE"
+              }
+            ]
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChoiceData"
+            }
+          },
           "selectedChoiceIds": {
             "type": "array",
             "items": {
@@ -12648,6 +12670,9 @@
         },
         "required": [
           "questionId",
+          "type",
+          "prompt",
+          "choices",
           "selectedChoiceIds",
           "correctChoiceIds",
           "pointsAwarded",

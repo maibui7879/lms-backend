@@ -99,7 +99,7 @@ Enrollment pin contentVersion tại lúc đăng ký. Baseline hiện tại chặ
 | saveAnswers                              | Attempt IN_PROGRESS, serverNow < expiresAt, revision khớp; replace toàn bộ answer set, tăng revision; bỏ câu hỏi khỏi set nghĩa là xóa câu trả lời đó                                               |
 | submitAttempt                            | Chỉ dùng answers đã lưu, revision khớp; khóa attempt, chấm trên snapshot, lưu kết quả và outbox trong cùng transaction; không lấy score/passed từ client                                            |
 | getQuizResult                            | Owner; pending score/maxScore/passed/gradedAt là null. GRADED có đủ dữ liệu; đồng bộ Learning được đọc riêng                                                                                        |
-| getQuizReview                            | Owner; reviewPolicy AFTER_SUBMISSION khi đã chấm, NEVER luôn từ chối; trả 403 REVIEW_NOT_AVAILABLE khi chưa đủ điều kiện                          |
+| getQuizReview                            | Owner; reviewPolicy AFTER_SUBMISSION khi đã chấm, NEVER luôn từ chối; trả nội dung, lựa chọn, đáp án đã chọn/đúng, điểm và giải thích của từng câu từ snapshot; trả 403 REVIEW_NOT_AVAILABLE khi chưa đủ điều kiện |
 | listMyAttempts                           | Chỉ chính user, filter quizId và phân trang; không có đáp án đúng                                                                                                                                   |
 | getQuizStatistics/listLearnerAssessments | Chỉ course owner/Admin; thống kê theo assessmentVersion, không lấy điểm practice thay graded; không có mẫu trả null thay vì 0 giả                                                                   |
 

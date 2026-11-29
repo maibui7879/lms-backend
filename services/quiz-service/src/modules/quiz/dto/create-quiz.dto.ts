@@ -84,3 +84,20 @@ export class PublishQuizPipe implements PipeTransform<unknown, VersionRequest> {
     }
   }
 }
+
+@Injectable()
+export class ArchiveQuizPipe implements PipeTransform<unknown, VersionRequest> {
+  transform(value: unknown): VersionRequest {
+    try {
+      return parseContract('VersionRequest', value);
+    } catch (error) {
+      if (error instanceof ContractValidationError)
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid quiz version',
+          details: { issues: error.issues },
+        });
+      throw error;
+    }
+  }
+}

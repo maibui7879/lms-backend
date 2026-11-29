@@ -28,10 +28,20 @@ describe('AppController (e2e)', () => {
       ],
       providers: [
         AppService,
-        { provide: QuizService, useValue: { create: jest.fn() } },
+        {
+          provide: QuizService,
+          useValue: { create: jest.fn(), archive: jest.fn() },
+        },
         {
           provide: QuizAttemptService,
-          useValue: { start: jest.fn(), saveAnswers: jest.fn() },
+          useValue: {
+            start: jest.fn(),
+            get: jest.fn(),
+            getResult: jest.fn(),
+            getReview: jest.fn(),
+            saveAnswers: jest.fn(),
+            submit: jest.fn(),
+          },
         },
         {
           provide: TypeOrmHealthIndicator,
@@ -76,6 +86,16 @@ describe('AppController (e2e)', () => {
         );
         expect(response.body.paths['/health'].get).toBeDefined();
         const operation = response.body.paths['/api/v1/quizzes'].post;
+        const archive =
+          response.body.paths['/api/v1/quizzes/{id}/archive'].post;
+        expect(archive.operationId).toBe('archiveQuiz');
+        expect(
+          archive.requestBody.content['application/json'].schema.$ref,
+        ).toBe('#/components/schemas/VersionRequest');
+        expect(
+          archive.responses['200'].content['application/json'].schema.properties
+            .data.$ref,
+        ).toBe('#/components/schemas/QuizData');
         expect(operation.operationId).toBe('createQuiz');
         expect(operation.security).toEqual([{ bearerAuth: [] }]);
         expect(
@@ -136,6 +156,43 @@ describe('AppController (e2e)', () => {
         ).toBe('#/components/schemas/ApiErrorResponse');
         const save = response.body.paths['/api/v1/attempts/{id}/answers'].put;
         expect(save.operationId).toBe('saveAnswers');
+        const submit = response.body.paths['/api/v1/attempts/{id}/submit'].post;
+        const getAttempt = response.body.paths['/api/v1/attempts/{id}'].get;
+        const getResult =
+          response.body.paths['/api/v1/attempts/{id}/result'].get;
+        const getReview =
+          response.body.paths['/api/v1/attempts/{id}/review'].get;
+        expect(getReview.operationId).toBe('getQuizReview');
+        expect(
+          response.body.components.schemas.QuestionReviewData.required,
+        ).toEqual(expect.arrayContaining(['type', 'prompt', 'choices']));
+        expect(
+          getReview.responses['200'].content['application/json'].schema
+            .properties.data.$ref,
+        ).toBe('#/components/schemas/QuizReviewData');
+        expect(getResult.operationId).toBe('getQuizResult');
+        expect(
+          getResult.responses['200'].content['application/json'].schema
+            .properties.data.$ref,
+        ).toBe('#/components/schemas/QuizResultV2Data');
+        expect(getAttempt.operationId).toBe('getAttempt');
+        expect(
+          getAttempt.responses['200'].content['application/json'].schema
+            .properties.data.$ref,
+        ).toBe('#/components/schemas/StartAttemptData');
+        expect(submit.operationId).toBe('submitAttempt');
+        expect(submit.parameters).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              name: 'Idempotency-Key',
+              required: true,
+            }),
+          ]),
+        );
+        expect(
+          submit.responses['200'].content['application/json'].schema.properties
+            .data.$ref,
+        ).toBe('#/components/schemas/QuizResultV2Data');
         expect(save.requestBody.content['application/json'].schema.$ref).toBe(
           '#/components/schemas/SaveAnswersRequest',
         );

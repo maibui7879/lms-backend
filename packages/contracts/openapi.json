@@ -7728,7 +7728,7 @@
         "tags": [
           "quiz"
         ],
-        "description": "Role sử dụng: ATTEMPT_OWNER. Lấy phần review câu hỏi và đáp án của attempt sau khi chấm nếu reviewPolicy là AFTER_SUBMISSION; NEVER luôn từ chối.",
+        "description": "Role sử dụng: ATTEMPT_OWNER. Lấy nội dung và lựa chọn của từng câu hỏi cùng đáp án đã chọn, đáp án đúng, điểm và giải thích từ snapshot của attempt sau khi chấm nếu reviewPolicy là AFTER_SUBMISSION; NEVER luôn từ chối.",
         "x-access-policy": "ATTEMPT_OWNER",
         "security": [
           {
@@ -19886,6 +19886,28 @@
             "type": "string",
             "format": "uuid"
           },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "SINGLE_CHOICE"
+              },
+              {
+                "type": "string",
+                "const": "MULTIPLE_CHOICE"
+              }
+            ]
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChoiceData"
+            }
+          },
           "selectedChoiceIds": {
             "type": "array",
             "items": {
@@ -19924,6 +19946,9 @@
         },
         "required": [
           "questionId",
+          "type",
+          "prompt",
+          "choices",
           "selectedChoiceIds",
           "correctChoiceIds",
           "pointsAwarded",

@@ -26,6 +26,7 @@ import type { Request } from 'express';
 import { apiResponse } from '../../common/api-response';
 import { QuizAuthGuard } from '../../common/auth/quiz-auth.guard';
 import {
+  ArchiveQuizPipe,
   CreateQuizPipe,
   DeleteQuizPipe,
   PublishQuizPipe,
@@ -37,6 +38,28 @@ import { QuizService } from './quiz.service';
 @UseGuards(QuizAuthGuard)
 export class QuizController {
   constructor(private readonly quizService: QuizService) {}
+
+  @Post(':id/archive')
+  @HttpCode(HttpStatus.OK)
+  async archive(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(ArchiveQuizPipe) body: VersionRequest,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ): Promise<ApiResponse<QuizData>> {
+    const context = {
+      authorization: request.headers.authorization,
+      mockUser:
+        typeof request.headers['x-mock-user'] === 'string'
+          ? request.headers['x-mock-user']
+          : undefined,
+      requestId: String(request.headers['x-request-id']),
+    };
+    return apiResponse(
+      await this.quizService.archive(id.toLowerCase(), body, user, context),
+      context.requestId,
+    );
+  }
 
   @Get(':id')
   async get(

@@ -971,7 +971,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     path: '/api/v1/attempts/{id}/review',
     access: 'ATTEMPT_OWNER',
     description:
-      'Lấy phần review câu hỏi và đáp án của attempt sau khi chấm nếu reviewPolicy là AFTER_SUBMISSION; NEVER luôn từ chối.',
+      'Lấy nội dung và lựa chọn của từng câu hỏi cùng đáp án đã chọn, đáp án đúng, điểm và giải thích từ snapshot của attempt sau khi chấm nếu reviewPolicy là AFTER_SUBMISSION; NEVER luôn từ chối.',
     response: 'QuizReviewData',
     success: 200,
   },
