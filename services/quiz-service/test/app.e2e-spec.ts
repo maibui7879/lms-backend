@@ -15,7 +15,11 @@ import { QuizAttemptService } from '../src/modules/quiz-attempt/quiz-attempt.ser
 import { QuizAnswerController } from '../src/modules/quiz-attempt/quiz-answer.controller';
 import { QuizAuthGuard } from '../src/common/auth/quiz-auth.guard';
 import { QuizStatisticController } from '../src/modules/quiz-statistic/quiz-statistic.controller';
+import { QuizStatisticInternalController } from '../src/modules/quiz-statistic/quiz-statistic-internal.controller';
 import { QuizStatisticService } from '../src/modules/quiz-statistic/quiz-statistic.service';
+import { QuizInternalController } from '../src/modules/quiz-attempt/quiz-internal.controller';
+import { QuizInternalService } from '../src/modules/quiz-attempt/quiz-internal.service';
+import { InternalServiceGuard } from '../src/common/auth/internal-service.guard';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -30,6 +34,8 @@ describe('AppController (e2e)', () => {
         QuizAttemptController,
         QuizAnswerController,
         QuizStatisticController,
+        QuizStatisticInternalController,
+        QuizInternalController,
       ],
       providers: [
         AppService,
@@ -51,8 +57,20 @@ describe('AppController (e2e)', () => {
         },
         {
           provide: QuizStatisticService,
-          useValue: { listLearnerAssessments: jest.fn() },
+          useValue: {
+            listLearnerAssessments: jest.fn(),
+            listLearnerAssessmentsInternal: jest.fn(),
+          },
         },
+        {
+          provide: QuizInternalService,
+          useValue: {
+            attemptAccess: jest.fn(),
+            gradedAssessment: jest.fn(),
+            recommendationContext: jest.fn(),
+          },
+        },
+        InternalServiceGuard,
         {
           provide: TypeOrmHealthIndicator,
           useValue: {
@@ -96,6 +114,29 @@ describe('AppController (e2e)', () => {
       .expect((response) => {
         expect(response.body.status).toBe('ok');
       });
+  });
+
+  it('rejects internal Quiz reads without a service token', async () => {
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/internal/attempts/11111111-1111-4111-8111-111111111111/graded',
+      )
+      .expect(401);
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/internal/attempts/11111111-1111-4111-8111-111111111111/access',
+      )
+      .expect(401);
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/internal/quizzes/11111111-1111-4111-8111-111111111111/recommendation-context',
+      )
+      .expect(401);
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/internal/courses/11111111-1111-4111-8111-111111111111/assessments',
+      )
+      .expect(401);
   });
 
   it('/api/v1/attempts/me (GET) matches the history route and parses pagination', () => {
@@ -246,6 +287,34 @@ describe('AppController (e2e)', () => {
         const mine = response.body.paths['/api/v1/attempts/me'].get;
         const statistics =
           response.body.paths['/api/v1/quizzes/{id}/statistics'].get;
+        const attemptAccess =
+          response.body.paths['/api/v1/internal/attempts/{id}/access'].get;
+        const gradedAssessment =
+          response.body.paths['/api/v1/internal/attempts/{id}/graded'].get;
+        const internalAssessments =
+          response.body.paths['/api/v1/internal/courses/{id}/assessments'].get;
+        const recommendationContext =
+          response.body.paths[
+            '/api/v1/internal/quizzes/{id}/recommendation-context'
+          ].get;
+        expect(attemptAccess.operationId).toBe('getAttemptAccess');
+        expect(gradedAssessment.operationId).toBe('getAssessmentSummary');
+        expect(internalAssessments.operationId).toBe('getLearnerAssessments');
+        expect(
+          gradedAssessment.responses['200'].content['application/json'].schema
+            .properties.data.$ref,
+        ).toBe('#/components/schemas/GradedAssessmentSummary');
+        expect(
+          internalAssessments.responses['200'].content['application/json']
+            .schema.properties.data.properties.items.items.$ref,
+        ).toBe('#/components/schemas/LearnerAssessmentSummary');
+        expect(recommendationContext.operationId).toBe(
+          'getQuizRecommendationContext',
+        );
+        expect(
+          recommendationContext.responses['200'].content['application/json']
+            .schema.properties.data.$ref,
+        ).toBe('#/components/schemas/QuizRecommendationContext');
         expect(statistics.operationId).toBe('getQuizStatistics');
         expect(
           statistics.responses['200'].content['application/json'].schema

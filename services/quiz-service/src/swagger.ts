@@ -488,6 +488,40 @@ export function setupSwagger(app: INestApplication): OpenAPIObject {
     );
   }
 
+  for (const path of [
+    '/api/v1/internal/attempts/{id}/graded',
+    '/api/v1/internal/attempts/{id}/access',
+    '/api/v1/internal/quizzes/{id}/recommendation-context',
+    '/api/v1/internal/courses/{id}/assessments',
+  ] as const) {
+    const endpoint = document.paths[path]?.get;
+    if (!endpoint) continue;
+    const contract = quizContract.paths[path].get;
+    const { responses, ...operation } = contract;
+    Object.assign(endpoint, operation);
+    endpoint.responses = Object.fromEntries(
+      Object.entries(responses).map(([status, response]) => [
+        status,
+        status === '200'
+          ? response
+          : {
+              ...response,
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiErrorResponse' },
+                },
+              },
+            },
+      ]),
+    );
+    document.components ??= {};
+    document.components.schemas = Object.assign(
+      {},
+      document.components.schemas,
+      quizContract.components.schemas,
+    );
+  }
+
   SwaggerModule.setup('docs', app, document, {
     jsonDocumentUrl: 'docs-json',
     customSiteTitle: 'LMS Quiz Service API',

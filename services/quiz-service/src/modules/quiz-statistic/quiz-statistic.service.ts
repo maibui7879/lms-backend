@@ -145,6 +145,20 @@ export class QuizStatisticService {
       context,
       user.role === 'ADMIN',
     );
+    return this.assessmentPage(courseId, query);
+  }
+
+  async listLearnerAssessmentsInternal(
+    courseId: string,
+    query: PageQuery,
+  ): Promise<PageData<LearnerAssessmentSummary>> {
+    return this.assessmentPage(courseId, query);
+  }
+
+  private async assessmentPage(
+    courseId: string,
+    query: PageQuery,
+  ): Promise<PageData<LearnerAssessmentSummary>> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const [result] = await this.dataSource.query<
