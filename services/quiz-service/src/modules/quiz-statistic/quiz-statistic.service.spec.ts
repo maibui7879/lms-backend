@@ -33,6 +33,18 @@ function fixture(result = { items: [summary], total: 1 }) {
 }
 
 describe('course learner assessment summaries', () => {
+  it('returns the same page to an authorized internal caller without a user token', async () => {
+    const f = fixture();
+    await expect(
+      f.service.listLearnerAssessmentsInternal(courseId, {
+        page: 1,
+        limit: 10,
+      }),
+    ).resolves.toEqual({ items: [summary], page: 1, limit: 10, total: 1 });
+    expect(f.requirePreviewAccess).not.toHaveBeenCalled();
+    expect(f.query.mock.calls[0][1]).toEqual([courseId, 1, 10]);
+  });
+
   it('checks course ownership and returns paged graded-quiz summaries', async () => {
     const f = fixture();
     expect(

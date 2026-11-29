@@ -14,6 +14,8 @@ import { QuizAttemptController } from './quiz-attempt.controller';
 import { QuizAnswerController } from './quiz-answer.controller';
 import { QuizAttemptService } from './quiz-attempt.service';
 import { QuizExpiryWorker } from './quiz-expiry.worker';
+import { QuizInternalController } from './quiz-internal.controller';
+import { QuizInternalService } from './quiz-internal.service';
 
 @Module({
   imports: [
@@ -27,11 +29,16 @@ import { QuizExpiryWorker } from './quiz-expiry.worker';
       IdempotencyKey,
     ]),
   ],
-  controllers: [QuizAttemptController, QuizAnswerController],
+  controllers: [
+    QuizAttemptController,
+    QuizAnswerController,
+    QuizInternalController,
+  ],
   providers: [
     QuizAttemptService,
     QuizExpiryWorker,
     QuizOutboxPublisher,
+    QuizInternalService,
     CourseClient,
     LearningClient,
   ],
