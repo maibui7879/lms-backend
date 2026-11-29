@@ -55,6 +55,8 @@ describe('CourseClient', () => {
   const originalFetch = global.fetch;
   const originalCourseUrl = process.env.COURSE_URL;
   const originalMockAuth = process.env.MOCK_AUTH;
+  const originalServiceToken = process.env.COURSE_SERVICE_TOKEN;
+  const originalNodeEnv = process.env.NODE_ENV;
   const fetchMock = jest.fn();
   const context = {
     authorization: 'Bearer user.jwt.token',
@@ -78,6 +80,8 @@ describe('CourseClient', () => {
     );
 
   beforeEach(() => {
+    process.env.NODE_ENV = 'test';
+    process.env.COURSE_SERVICE_TOKEN = 'local-course-test-token';
     process.env.COURSE_URL = 'http://course.test';
     process.env.MOCK_AUTH = 'false';
     fetchMock.mockReset();
@@ -85,11 +89,56 @@ describe('CourseClient', () => {
   });
 
   afterAll(() => {
+    if (originalServiceToken === undefined)
+      delete process.env.COURSE_SERVICE_TOKEN;
+    else process.env.COURSE_SERVICE_TOKEN = originalServiceToken;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
     global.fetch = originalFetch;
     if (originalCourseUrl === undefined) delete process.env.COURSE_URL;
     else process.env.COURSE_URL = originalCourseUrl;
     if (originalMockAuth === undefined) delete process.env.MOCK_AUTH;
     else process.env.MOCK_AUTH = originalMockAuth;
+  });
+
+  it('uses the local Course credential for access checks and preserves denial', async () => {
+    fetchMock.mockResolvedValueOnce(
+      outlineResponse({ allowed: false, reason: 'ENROLLMENT_REQUIRED' }),
+    );
+    await expect(
+      new CourseClient().requireLearnerQuizAccess(
+        { ...request, id: courseId, assessmentVersion: 1 },
+        courseId,
+        context,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'ENROLLMENT_REQUIRED' } });
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe(
+      'Bearer local-course-test-token',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the public outline and completion policy without Course internal access', async () => {
+    const policy = {
+      courseId,
+      contentVersion: 1,
+      requiredItemIds: ['00000000-0000-4000-8000-000000000221'],
+      requiredAssessments: [],
+      chapterPolicies: [],
+      sequence: 'SEQUENTIAL',
+      assessmentRule: 'ANY_PASSED_ATTEMPT_SAME_VERSION',
+      certificateEnabled: false,
+    };
+    fetchMock
+      .mockResolvedValueOnce(outlineResponse())
+      .mockResolvedValueOnce(outlineResponse(policy));
+    await expect(
+      new CourseClient().learningStructure(courseId, 1, context),
+    ).resolves.toEqual({ outline, completionPolicy: policy });
+    expect(fetchMock.mock.calls.map(([url]) => url.toString())).toEqual([
+      `http://course.test/api/v1/courses/${courseId}/outline`,
+      `http://course.test/api/v1/courses/${courseId}/completion-policy`,
+    ]);
   });
 
   it('checks ownership and placement using the authenticated Course APIs', async () => {

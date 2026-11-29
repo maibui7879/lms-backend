@@ -109,8 +109,31 @@ export interface StartAttemptRequest {
 export interface AttemptQuery extends PageQuery {
   quizId?: Uuid;
 }
+/** One row in the learner's history; detailed answers stay on the attempt endpoint. */
+export interface QuizAttemptSummaryData {
+  attemptId: Uuid;
+  quizId: Uuid;
+  quizTitle: string;
+  courseId: Uuid;
+  assessmentVersion: number;
+  attemptStatus: AttemptStatus;
+  gradingStatus: GradingStatus;
+  startedAt: string;
+  expiresAt: string;
+  submittedAt: string | null;
+  /** Submission time, or the deadline for an expired attempt; null while in progress. */
+  finishedAt: string | null;
+  revision: number;
+  score: number | null;
+  maxScore: number | null;
+  passed: boolean | null;
+  gradedAt: string | null;
+}
 export interface QuestionReviewData {
   questionId: Uuid;
+  type: QuestionDeliveryDTO['type'];
+  prompt: string;
+  choices: ChoiceData[];
   selectedChoiceIds: Uuid[];
   correctChoiceIds: Uuid[];
   pointsAwarded: number;

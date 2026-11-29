@@ -994,7 +994,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     path: '/api/v1/attempts/{id}/review',
     access: 'ATTEMPT_OWNER',
     description:
-      'Lấy phần review câu hỏi và đáp án của attempt sau khi chấm nếu reviewPolicy là AFTER_SUBMISSION; NEVER luôn từ chối.',
+      'Lấy nội dung và lựa chọn của từng câu hỏi cùng đáp án đã chọn, đáp án đúng, điểm và giải thích từ snapshot của attempt sau khi chấm nếu reviewPolicy là AFTER_SUBMISSION; NEVER luôn từ chối.',
     response: 'QuizReviewData',
     success: 200,
   },
@@ -1005,9 +1005,9 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     path: '/api/v1/attempts/me',
     access: 'AUTHENTICATED',
     description:
-      'Liệt kê các attempt của chính user, có thể lọc theo quizId và phân trang; response không chứa đáp án chi tiết.',
+      'Liệt kê lịch sử attempt của chính user, mới nhất trước; có thể lọc theo quizId và phân trang. Mỗi dòng có tên quiz, thời gian bắt đầu/kết thúc, trạng thái, điểm và đạt/trượt; chưa chấm thì điểm là null. Không chứa đáp án chi tiết.',
     query: 'AttemptQuery',
-    response: 'QuizAttemptData',
+    response: 'QuizAttemptSummaryData',
     list: true,
     success: 200,
   },
