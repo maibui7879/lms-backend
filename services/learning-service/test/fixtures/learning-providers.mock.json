@@ -39,6 +39,7 @@
       "description": "Khóa mẫu về module và controller trong NestJS.",
       "thumbnailUrl": null,
       "status": "PUBLISHED",
+      "moderationStatus": "ACTIVE",
       "version": 1,
       "contentVersion": 1,
       "createdAt": "2026-01-15T08:00:00Z",
