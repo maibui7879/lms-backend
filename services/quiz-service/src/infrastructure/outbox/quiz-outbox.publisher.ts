@@ -78,6 +78,21 @@ export class QuizOutboxPublisher
           'lms.events',
           ATTEMPT_GRADED_V2_ROUTING_KEY,
         );
+        // Keep notifications durable even before Notification's first startup.
+        const notifications = 'notification.course-review.v1';
+        await channel.assertQueue(`${notifications}.dead`, { durable: true });
+        await channel.assertQueue(notifications, {
+          durable: true,
+          arguments: {
+            'x-dead-letter-exchange': '',
+            'x-dead-letter-routing-key': `${notifications}.dead`,
+          },
+        });
+        await channel.bindQueue(
+          notifications,
+          'lms.events',
+          ATTEMPT_GRADED_V2_ROUTING_KEY,
+        );
         for (const row of rows) {
           await new Promise<void>((resolve, reject) => {
             const timeout = setTimeout(

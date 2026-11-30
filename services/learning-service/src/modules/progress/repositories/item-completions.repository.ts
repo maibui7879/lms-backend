@@ -39,12 +39,14 @@ export class ItemCompletionsRepository {
     enrollment: ProgressEnrollment,
     learningItemId: string,
     version: CourseMutationVersion,
+    observe?: (manager: EntityManager) => Promise<() => Promise<void>>,
   ): Promise<ItemCompletion> {
     const scope = progressScope(enrollment);
     const key = { ...scope, learningItemId };
     return this.database.run((database) =>
       database.transaction(async (manager) => {
         await checkCourseMutation(manager, version);
+        const afterMutation = await observe?.(manager);
         const repository = manager.getRepository(ItemCompletion);
         const legacy = {
           ...legacyProgressScope(scope),
@@ -72,6 +74,7 @@ export class ItemCompletionsRepository {
             version.migrationCount,
           ],
         );
+        await afterMutation?.();
         return repository.findOneByOrFail(key);
       }),
     );

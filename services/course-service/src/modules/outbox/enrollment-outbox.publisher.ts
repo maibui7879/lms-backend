@@ -8,6 +8,7 @@ import { connect } from 'amqplib';
 import {
   COURSE_REVIEW_NOTIFICATION_ROUTING_KEY,
   ENROLLMENT_CREATED_V2_ROUTING_KEY,
+  NOTIFICATION_REQUESTED_ROUTING_KEY,
 } from '@lms/contracts';
 import { EnrollmentOutboxEvent } from './enrollment-outbox.entity';
 
@@ -76,6 +77,7 @@ export class EnrollmentOutboxPublisher
             [
               COURSE_REVIEW_NOTIFICATION_ROUTING_KEY,
               ENROLLMENT_CREATED_V2_ROUTING_KEY,
+              NOTIFICATION_REQUESTED_ROUTING_KEY,
             ].includes(row.routingKey),
           )
         ) {
@@ -96,6 +98,31 @@ export class EnrollmentOutboxPublisher
           );
           await channel.bindQueue(
             queue,
+            'lms.events',
+            ENROLLMENT_CREATED_V2_ROUTING_KEY,
+          );
+          await channel.bindQueue(
+            queue,
+            'lms.events',
+            NOTIFICATION_REQUESTED_ROUTING_KEY,
+          );
+        }
+        if (
+          rows.some(
+            (row) => row.routingKey === ENROLLMENT_CREATED_V2_ROUTING_KEY,
+          )
+        ) {
+          const contextQueue = 'learning.enrollment-context.v2';
+          await channel.assertQueue(`${contextQueue}.dead`, { durable: true });
+          await channel.assertQueue(contextQueue, {
+            durable: true,
+            arguments: {
+              'x-dead-letter-exchange': '',
+              'x-dead-letter-routing-key': `${contextQueue}.dead`,
+            },
+          });
+          await channel.bindQueue(
+            contextQueue,
             'lms.events',
             ENROLLMENT_CREATED_V2_ROUTING_KEY,
           );

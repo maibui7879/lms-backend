@@ -11,8 +11,11 @@ export class Notification {
   @Column({ type: 'uuid' })
   recipientId!: string;
 
-  @Column({ type: 'uuid' })
-  courseId!: string;
+  @Column({ type: 'uuid', nullable: true })
+  courseId!: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  resourceId?: string | null;
 
   @Column({ type: 'uuid', nullable: true })
   revisionId!: string | null;

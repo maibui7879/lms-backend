@@ -2,17 +2,21 @@ import { createPrivateKey, randomUUID, sign } from 'node:crypto';
 import { apiError } from '../api-error';
 
 export function createServiceToken(
-  target: 'identity' | 'course',
+  target: 'identity' | 'course' | 'quiz',
   scope:
     | 'getUserAccess'
     | 'getUserSummary'
     | 'getLearningStructure'
-    | 'getCourseItemMigrationContext',
+    | 'getCourseItemMigrationContext'
+    | 'getAttemptAccess'
+    | 'getQuizRecommendationContext',
 ): string {
   const variable =
     target === 'identity'
       ? 'IDENTITY_INTERNAL_JWT_PRIVATE_KEY'
-      : 'COURSE_INTERNAL_JWT_PRIVATE_KEY';
+      : target === 'course'
+        ? 'COURSE_INTERNAL_JWT_PRIVATE_KEY'
+        : 'QUIZ_INTERNAL_JWT_PRIVATE_KEY';
   const pem = process.env[variable]?.replace(/\\n/g, '\n');
   if (!pem)
     throw apiError(

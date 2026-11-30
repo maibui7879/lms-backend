@@ -8,6 +8,9 @@
     "packages/*"
   ],
   "scripts": {
+    "check:project": "node scripts/check-project.cjs",
+    "predev": "npm run build -w @lms/contracts && npm run build -w @lms/auth",
+    "start:dev": "concurrently --kill-others --names gateway,identity,course,quiz,learning,notification \"npm run start:dev -w @lms/api-gateway\" \"npm run start:dev -w @lms/identity-service\" \"npm run start:dev -w @lms/course-service\" \"npm run start:dev -w @lms/quiz-service\" \"npm run start:dev -w @lms/learning-service\" \"npm run start:dev -w @lms/notification-service\"",
     "prepare": "node -e \"if (!process.env.CI && process.env.NODE_ENV !== 'production' && process.env.HUSKY !== '0' && require('node:fs').existsSync('.git')) import('husky').then(m => { const error = m.default(); if (error) { console.error(error); process.exitCode = 1; } });\"",
     "format:staged": "lint-staged",
     "lint": "npm run lint --workspaces --if-present",
@@ -17,6 +20,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "devDependencies": {
+    "concurrently": "10.0.7",
     "husky": "9.1.7",
     "lint-staged": "16.2.7",
     "prettier": "^3.4.2",

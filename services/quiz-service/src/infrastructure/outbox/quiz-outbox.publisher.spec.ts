@@ -79,6 +79,11 @@ describe('QuizOutboxPublisher', () => {
       expect.objectContaining({ persistent: true, messageId: row.id }),
       expect.any(Function),
     );
+    expect(channel.bindQueue).toHaveBeenCalledWith(
+      'notification.course-review.v1',
+      'lms.events',
+      'quiz.attempt.graded.v2',
+    );
     expect(row.status).toBe('SENT');
     expect(row.publishedAt).toBeInstanceOf(Date);
     expect(events.save).toHaveBeenCalledTimes(1);

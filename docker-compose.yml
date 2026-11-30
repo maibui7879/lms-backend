@@ -1,7 +1,28 @@
 name: lms-backend
 
 services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: lms
+      # Local development only; publish ports on loopback, never public interfaces.
+      RABBITMQ_DEFAULT_PASS: dev-local-rabbitmq
+    ports:
+      - '127.0.0.1:${LMS_RABBITMQ_PORT:-5673}:5672'
+      - '127.0.0.1:${LMS_RABBITMQ_MANAGEMENT_PORT:-15673}:15672'
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - lms
   notification:
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     image: lms-notification:local
     build:
       context: .
@@ -12,6 +33,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: '3005'
+      RABBITMQ_URL: amqp://lms:dev-local-rabbitmq@rabbitmq:5672
       IDENTITY_URL: ${NOTIFICATION_IDENTITY_URL:-http://host.docker.internal:3001}
     ports:
       - '127.0.0.1:${NOTIFICATION_HOST_PORT:-3005}:3005'
@@ -33,6 +55,9 @@ services:
     networks:
       - lms
   course:
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     image: lms-course:local
     build:
       context: .
@@ -43,6 +68,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: '3002'
+      RABBITMQ_URL: amqp://lms:dev-local-rabbitmq@rabbitmq:5672
       MOCK_AUTH: 'false'
       DB_SYNC: 'false'
       # Pilot setup: Identity/Learning run on the host, not in Compose yet.
@@ -69,3 +95,6 @@ services:
 
 networks:
   lms:
+
+volumes:
+  rabbitmq-data:

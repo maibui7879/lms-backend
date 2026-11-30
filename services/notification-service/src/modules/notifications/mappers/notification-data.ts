@@ -6,6 +6,7 @@ export function notificationData(row: Notification): CourseNotificationData {
     id: row.id,
     courseId: row.courseId,
     revisionId: row.revisionId,
+    resourceId: row.resourceId ?? null,
     type: row.type,
     title: row.title,
     message: row.message,

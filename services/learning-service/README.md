@@ -449,3 +449,37 @@ npm.cmd run test:e2e -w @lms/learning-service -- --runInBand
 Acceptance tests cần có: duplicate event; rollback trước ACK; event out-of-order/version mismatch; enrollment canceled; required/optional/practice/graded completion; progress 100% nhưng assessment chưa đạt; stale checkpoint; sai course/owner; pending/synced/failed và replay; provider timeout; certificate retry; Atlas outage không làm sai PostgreSQL receipt.
 
 PR cần migration/queue topology, retry và replay procedure, sample event/receipt đã validate và phần chưa kiểm chứng. Mock/seed chỉ sau review contracts, dùng [IDs chung](../../packages/contracts/fixtures/ids.json), không tạo quan hệ giả giữa lesson/quiz/enrollment. Tests hello hiện tại chưa bao phủ nghiệp vụ trên.
+
+
+### Transactional learning notifications
+
+Apply migration **LearningNotifications1796002000000** before deploying these producers.
+It creates the durable notification outbox, pinned enrollment contexts, completion claims,
+and pending completion checks. Schema synchronization stays disabled. No migration runs
+at application startup.
+
+Item/lesson completion, quiz-result projection, first certificate issuance, and first
+revocation enqueue USER notifications in the same PostgreSQL transaction as their write.
+Course completion compares evidence before and after the mutation under the course lock;
+a persistent enrollment/start/version/migration-generation claim prevents duplicate events.
+Certificate receipts, existing-version requests, repeated revocations, and GET APIs do not
+create notifications. Titles and messages use bounded static text validated by the contract.
+
+With RABBITMQ_URL configured, the publisher polls committed rows in batches of 25 with
+SKIP LOCKED, uses persistent messages and publisher confirms, and reconnects on subsequent
+polls after failures. Broker downtime does not affect mutation success. Delivery is at least
+once with stable event IDs for Notification's deduplication.
+
+The learning.enrollment-context.v2 durable queue consumes course.enrollment.created.v2,
+fetches the pinned Course structure before opening the transaction, and initializes context
+without requiring a prior Learning GET or reading completion. Quiz results arriving first
+still project successfully and persist a pending completion check. When context arrives,
+that check and its completion claim/outbox event are resolved atomically. Enrollment replay
+without pending checks emits nothing. Invalid enrollment messages go to
+learning.enrollment-context.v2.dead; transient Course/database failures retry every five seconds.
+
+For pre-deployment enrollments, replay their original enrollment-v2 events (including the
+original enrolledAt and contentVersion) into the new queue to backfill context. Until then,
+quiz projection remains successful and pending checks retain the missing completion
+notification work. Historical completions with no pending check are not retroactively
+notified. No migrations or replay are run automatically by this implementation.

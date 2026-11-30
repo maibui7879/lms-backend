@@ -20,6 +20,7 @@ import { Course } from '../courses/entities/course.entity';
 import { Enrollment } from '../enrollments/entities/enrollment.entity';
 import { Lesson } from '../lessons/entities/lesson.entity';
 import { Discussion } from './discussion.entity';
+import { persistNotificationRequested } from '../notifications/persist-notification-requested';
 import { CourseRevision } from '../course-revisions/entities/course-revision.entity';
 
 @Injectable()
@@ -38,7 +39,7 @@ export class DiscussionsService {
     const owner =
       user.role === 'ADMIN' ||
       (user.role === 'INSTRUCTOR' && course.instructorId === user.id);
-    if (owner) return { owner, contentVersion: course.contentVersion };
+    if (owner) return { owner, contentVersion: course.contentVersion, course };
     const enrollment =
       user.role === 'STUDENT'
         ? await manager.findOneBy(Enrollment, {
@@ -48,7 +49,7 @@ export class DiscussionsService {
           })
         : null;
     if (!enrollment) throw new ForbiddenException('Enrollment required');
-    return { owner, contentVersion: enrollment.contentVersion };
+    return { owner, contentVersion: enrollment.contentVersion, course };
   }
 
   async list(courseId: string, query: PageQuery, user: AuthUser) {
@@ -104,6 +105,7 @@ export class DiscussionsService {
             );
         }
       }
+      let recipientId = access.course.instructorId;
       if (input.parentId) {
         const parent = await manager.findOne(Discussion, {
           where: { id: input.parentId },
@@ -120,21 +122,34 @@ export class DiscussionsService {
             message:
               'Parent must be a root discussion in the same course and lesson',
           });
+        recipientId = parent.authorId;
       }
-      return discussionData(
-        await manager.save(
-          Discussion,
-          manager.create(Discussion, {
-            courseId,
-            lessonId,
-            parentId: input.parentId ?? null,
-            authorId: user.id,
-            body: cleanBody(input.body),
-            pinned: false,
-            version: 1,
-          }),
-        ),
+      const saved = await manager.save(
+        Discussion,
+        manager.create(Discussion, {
+          courseId,
+          lessonId,
+          parentId: input.parentId ?? null,
+          authorId: user.id,
+          body: cleanBody(input.body),
+          pinned: false,
+          version: 1,
+        }),
       );
+      if (recipientId !== user.id) {
+        await persistNotificationRequested(manager, {
+          recipient: { kind: 'USER', userId: recipientId },
+          type: input.parentId ? 'DISCUSSION_REPLIED' : 'DISCUSSION_CREATED',
+          courseId,
+          revisionId: null,
+          resourceId: saved.id,
+          title: input.parentId
+            ? 'New discussion reply'
+            : 'New course discussion',
+          message: access.course.title,
+        });
+      }
+      return discussionData(saved);
     });
   }
 

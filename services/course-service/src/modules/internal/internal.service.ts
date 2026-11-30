@@ -203,7 +203,10 @@ export class InternalService {
               ...lessonData(lesson),
               items: items
                 .filter((item) => item.lessonId === lesson.id)
-                .map(learningItemData),
+                .map((item) => ({
+                  ...learningItemData(item),
+                  contentVersion: query.contentVersion,
+                })),
             })),
         })),
       },

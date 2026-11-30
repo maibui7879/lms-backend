@@ -1,16 +1,14 @@
 import type { PageQuery } from '../common/pagination';
 import type { ApiResponse, Uuid } from './common';
+import type { NotificationType } from '../events/notification-requested.v1';
 
 export interface CourseNotificationData {
   id: Uuid;
-  courseId: Uuid;
+  courseId: Uuid | null;
   revisionId: Uuid | null;
-  type:
-    | 'ENROLLMENT_SUCCEEDED'
-    | 'COURSE_APPROVED'
-    | 'COURSE_REJECTED'
-    | 'REVISION_APPROVED'
-    | 'REVISION_REJECTED';
+  type: NotificationType;
+  /** Related application, discussion, attempt or certificate; absent on legacy rows. */
+  resourceId?: Uuid | null;
   title: string;
   message: string;
   createdAt: string;

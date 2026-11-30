@@ -1,0 +1,142 @@
+import { ContractValidationError } from '@lms/contracts';
+import type { NotificationRequestedEvent } from '@lms/contracts';
+import { createNotification } from './create-notification';
+import { NotificationInboxService } from '../services/notification-inbox.service';
+
+const id = '11111111-1111-4111-8111-111111111111';
+const other = '22222222-2222-4222-8222-222222222222';
+const event: NotificationRequestedEvent = {
+  eventId: id,
+  eventType: 'notification.requested',
+  version: 1,
+  occurredAt: '2026-11-30T00:00:00.000Z',
+  producer: 'identity-service',
+  correlationId: id,
+  payload: {
+    recipient: { kind: 'USER', userId: id },
+    type: 'ROLE_CHANGED',
+    courseId: null,
+    revisionId: null,
+    resourceId: other,
+    title: 'Role changed',
+    message: 'Your role changed.',
+  },
+};
+
+it('consumes the existing Quiz grading event without leaking answer keys or scores', () => {
+  const grading = {
+    eventId: id,
+    eventType: 'quiz.attempt.graded',
+    version: 2,
+    occurredAt: event.occurredAt,
+    producer: 'quiz-service',
+    correlationId: id,
+    payload: {
+      attemptId: other,
+      quizId: id,
+      courseId: id,
+      userId: id,
+      assessmentVersion: 1,
+      quizType: 'GRADED',
+      passingScorePercent: 80,
+      score: 10,
+      maxScore: 10,
+      passed: true,
+      gradedAt: event.occurredAt,
+      skillScores: [],
+    },
+  };
+  const notification = createNotification(grading);
+  expect(notification).toMatchObject({
+    type: 'QUIZ_GRADED',
+    resourceId: other,
+    recipientId: id,
+    eventKey: `quiz:${other}:graded`,
+  });
+  expect(notification.message).not.toContain('10');
+});
+
+it('maps non-course notifications and preserves resource links', () => {
+  expect(createNotification(event)).toMatchObject({
+    recipientId: id,
+    courseId: null,
+    resourceId: other,
+    type: 'ROLE_CHANGED',
+    eventKey: `${id}:${id}`,
+  });
+});
+
+it.each([
+  { ...event, producer: 'learning-service' },
+  { ...event, payload: { ...event.payload, recipient: { kind: 'ADMINS' } } },
+  { ...event, payload: { ...event.payload, message: ' ' } },
+])('rejects invalid producer/audience/content before storage', (input) => {
+  expect(() => createNotification(input)).toThrow(ContractValidationError);
+});
+
+it('fans out to deduplicated admin inbox entries, safely replaying partial delivery', async () => {
+  const persisted = new Map<string, unknown[]>();
+  const database = {
+    query: jest.fn(async (_sql: string, values: unknown[]) => {
+      persisted.set(values[7] as string, values);
+    }),
+  };
+  const recipients = { administrators: jest.fn(async () => [id, other]) };
+  const inbox = new NotificationInboxService(
+    database as never,
+    recipients as never,
+  );
+  const submission = {
+    ...event,
+    payload: {
+      ...event.payload,
+      type: 'INSTRUCTOR_REQUESTED',
+      recipient: { kind: 'ADMINS' },
+    },
+  };
+  await inbox.accept(submission);
+  await inbox.accept(submission);
+  expect(persisted.size).toBe(2);
+  expect([...persisted.values()].map((values) => values[1])).toEqual([
+    id,
+    other,
+  ]);
+});
+
+it('does not discard administrator notifications when recipient lookup fails', async () => {
+  const database = { query: jest.fn() };
+  const inbox = new NotificationInboxService(
+    database as never,
+    {
+      administrators: async () => {
+        throw Error('offline');
+      },
+    } as never,
+  );
+  await expect(
+    inbox.accept({
+      ...event,
+      payload: {
+        ...event.payload,
+        type: 'INSTRUCTOR_REQUESTED',
+        recipient: { kind: 'ADMINS' },
+      },
+    }),
+  ).rejects.toThrow('offline');
+  expect(database.query).not.toHaveBeenCalled();
+});
+
+it('rejects invalid admin broadcasts before querying Identity', async () => {
+  const recipients = { administrators: jest.fn() };
+  const inbox = new NotificationInboxService(
+    { query: jest.fn() } as never,
+    recipients as never,
+  );
+  await expect(
+    inbox.accept({
+      ...event,
+      payload: { ...event.payload, recipient: { kind: 'ADMINS' } },
+    }),
+  ).rejects.toThrow();
+  expect(recipients.administrators).not.toHaveBeenCalled();
+});

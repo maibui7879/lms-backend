@@ -12,16 +12,17 @@ describe('resolveRoute', () => {
     }
   });
 
-  it('exposes implemented Quiz authoring but not planned delivery endpoints', () => {
+  it('exposes implemented Quiz authoring, delivery and statistics endpoints', () => {
     expect(resolveRoute('POST', '/api/v1/quizzes')?.service).toBe('quiz');
-    expect(resolveRoute('GET', '/api/v1/quizzes/id')).toBeUndefined();
+    expect(resolveRoute('GET', '/api/v1/quizzes/id')?.service).toBe('quiz');
     expect(resolveRoute('GET', '/api/v1/users/id/profile')).toEqual({
       service: 'identity',
       access: 'AUTHENTICATED',
     });
-    expect(
-      resolveRoute('GET', '/api/v1/courses/id/assessments'),
-    ).toBeUndefined();
+    expect(resolveRoute('GET', '/api/v1/courses/id/assessments')).toEqual({
+      service: 'quiz',
+      access: 'AUTHENTICATED',
+    });
     expect(resolveRoute('GET', '/api/v1/users/me')).toEqual({
       service: 'identity',
       access: 'AUTHENTICATED',
@@ -33,6 +34,20 @@ describe('resolveRoute', () => {
       resolveRoute('GET', '/api/v1/learning/courses/id/me/quiz-scores')
         ?.service,
     ).toBe('learning');
+  });
+
+  it('keeps Quiz attempt history literal routing and internal APIs private', () => {
+    expect(resolveRoute('GET', '/api/v1/attempts/me')).toEqual({
+      service: 'quiz',
+      access: 'AUTHENTICATED',
+    });
+    for (const path of [
+      '/api/v1/internal/attempts/id/graded',
+      '/api/v1/internal/attempts/id/access',
+      '/api/v1/internal/quizzes/id/recommendation-context',
+      '/api/v1/internal/courses/id/assessments',
+    ])
+      expect(resolveRoute('GET', path)).toBeUndefined();
   });
 
   it.each([

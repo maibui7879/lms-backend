@@ -119,7 +119,12 @@ export class CoursesService {
       },
       order: { order: 'ASC', id: 'ASC' },
     });
-    return rows.map(learningItemData);
+    // Rows are already scoped to the selected immutable snapshot. Legacy
+    // originals can retain their last draft-edit version in storage.
+    return rows.map((item) => ({
+      ...learningItemData(item),
+      contentVersion: course.contentVersion,
+    }));
   }
 
   async outline(id: string, user: AuthUser): Promise<CourseOutlineData> {
@@ -159,7 +164,10 @@ export class CoursesService {
             ...lessonData(lesson),
             items: items
               .filter((item) => item.lessonId === lesson.id)
-              .map(learningItemData),
+              .map((item) => ({
+                ...learningItemData(item),
+                contentVersion: course.contentVersion,
+              })),
           })),
       })),
     };

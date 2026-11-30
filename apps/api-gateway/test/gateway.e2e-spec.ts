@@ -13,6 +13,7 @@ import { Server as SocketServer } from 'socket.io';
 import { io } from 'socket.io-client';
 import { AppModule } from '../src/app.module';
 import { configureGateway } from '../src/bootstrap/configure-gateway';
+import { gatewayRoutes } from '../src/routing/routes';
 
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const envNames = [
@@ -218,7 +219,7 @@ describe('Gateway proxy (local upstreams)', () => {
     );
   });
 
-  it('routes Identity controller APIs outside the contract and rejects planned Quiz APIs', async () => {
+  it('routes Identity controller APIs outside the contract', async () => {
     const authorization = bearer();
     for (const [path, method, body] of [
       [
@@ -237,18 +238,40 @@ describe('Gateway proxy (local upstreams)', () => {
       expect(response.status).toBe(200);
       expect(seen.identity.at(-1)?.url).toBe(path);
     }
-    const count = seen.quiz.length;
-    expect(
-      (await send('/api/v1/quizzes', 'POST', '{}', { authorization })).status,
-    ).toBe(404);
-    expect(
-      (
-        await send('/api/v1/courses/id/assessments', 'GET', undefined, {
-          authorization,
-        })
-      ).status,
-    ).toBe(404);
-    expect(seen.quiz).toHaveLength(count);
+  });
+
+  it('proxies every implemented public Quiz API to Quiz, preserving body, auth and idempotency key', async () => {
+    const authorization = bearer();
+    for (const route of gatewayRoutes.filter(
+      (entry) => entry.service === 'quiz',
+    )) {
+      const pathname = route.path.replace(
+        /\{[^}]+\}/g,
+        '11111111-1111-4111-8111-111111111111',
+      );
+      const body = ['post', 'put', 'patch', 'delete'].includes(route.method)
+        ? '{"expectedVersion":1}'
+        : undefined;
+      handlers.quiz = (_req, res) => {
+        res.statusCode = route.success;
+        res.end(route.success === 204 ? undefined : '{}');
+      };
+      const response = await send(pathname, route.method.toUpperCase(), body, {
+        authorization,
+        'content-type': 'application/json',
+        'idempotency-key': 'quiz-gateway-test',
+        ...(body ? { 'content-length': String(Buffer.byteLength(body)) } : {}),
+      });
+      expect(response.status).toBe(route.success);
+      expect(seen.quiz.at(-1)).toMatchObject({
+        method: route.method.toUpperCase(),
+        url: pathname,
+        headers: { authorization, 'idempotency-key': 'quiz-gateway-test' },
+        body: Buffer.from(body ?? ''),
+      });
+    }
+    expect(seen.course).toHaveLength(0);
+    expect(seen.learning).toHaveLength(0);
   });
 
   it.each([undefined, 'Bearer malformed', bearer().replace(/.$/, '!')])(

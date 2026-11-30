@@ -1392,6 +1392,15 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 200,
   },
   {
+    operationId: 'getNotificationAdministrators',
+    service: 'identity',
+    method: 'get',
+    path: '/api/v1/internal/users/notification-administrators',
+    access: 'INTERNAL',
+    response: 'NotificationAdministratorsData',
+    success: 200,
+  },
+  {
     operationId: 'getUserAccess',
     service: 'identity',
     method: 'get',

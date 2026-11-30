@@ -1,3 +1,5 @@
+import { NotificationOutboxEntity } from '../notifications/notification-outbox.entity';
+import { NotificationOutboxPublisher } from '../notifications/notification-outbox.publisher';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RefreshTokenEntity } from '../auth/entities/refresh-token.entity';
@@ -13,13 +15,14 @@ import { UsersService } from './users.service';
   imports: [
     TypeOrmModule.forFeature([
       UserEntity,
+      NotificationOutboxEntity,
       RoleRequestEntity,
       UserAuditEntity,
       RefreshTokenEntity,
     ]),
   ],
   controllers: [UsersController, AdminUsersController, InternalUsersController],
-  providers: [UsersService],
+  providers: [UsersService, NotificationOutboxPublisher],
   exports: [UsersService],
 })
 export class UsersModule {}

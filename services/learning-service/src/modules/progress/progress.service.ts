@@ -1,3 +1,4 @@
+import { enqueueNotification } from '../notifications/enqueue-notification';
 import { Injectable } from '@nestjs/common';
 import type {
   ChapterAccessData,
@@ -7,6 +8,7 @@ import type {
   CourseLearningStructure,
   CourseProgressData,
   EnrollmentSnapshotData,
+  GradedAssessmentSummary,
   ItemProgressData,
   LearningDashboardCourse,
   LearningItemData,
@@ -54,6 +56,207 @@ export class ProgressService {
     private readonly database: LearningDatabase,
   ) {}
 
+  /** Called only inside a mutation transaction, before and after its write. */
+  async observeCompletion(
+    manager: EntityManager,
+    enrollment: EnrollmentSnapshotData,
+    pinnedStructure: CourseLearningStructure,
+  ): Promise<() => Promise<void>> {
+    await lockCourseMigration(manager, enrollment.courseId);
+    if (!this.matchesVersion(enrollment, pinnedStructure))
+      throw apiError(
+        'CONTENT_VERSION_MISMATCH',
+        'Notification context must match the enrollment',
+      );
+    await this.pinNotificationContext(manager, enrollment, pinnedStructure);
+    const structure = await this.applyMigrations(
+      enrollment,
+      pinnedStructure,
+      Infinity,
+      manager,
+    );
+    const completed = async () =>
+      (await this.readCourseProgress(enrollment, structure, Infinity, manager))
+        .progress.status === 'COMPLETED';
+    const before = await completed();
+    return async () => {
+      if (!before && (await completed()))
+        await this.notifyCourseCompleted(manager, enrollment, structure);
+    };
+  }
+
+  private async notifyCourseCompleted(
+    manager: EntityManager,
+    enrollment: EnrollmentSnapshotData,
+    structure: LearningStructure,
+  ) {
+    const claim = await manager.query<unknown[]>(
+      `INSERT INTO learning_completion_notification_claims (enrollment_id, enrolled_at, content_version, generation)
+       VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING enrollment_id`,
+      [
+        enrollment.enrollmentId,
+        enrollment.enrolledAt,
+        enrollment.contentVersion,
+        structure.migrations?.length ?? 0,
+      ],
+    );
+    if (claim.length)
+      await enqueueNotification(manager, {
+        recipient: { kind: 'USER', userId: enrollment.userId },
+        type: 'COURSE_COMPLETED',
+        courseId: enrollment.courseId,
+        revisionId: null,
+        resourceId: enrollment.enrollmentId,
+        title: 'Course completed',
+        message: 'You have completed your course.',
+      });
+  }
+
+  async pinNotificationContext(
+    manager: EntityManager,
+    enrollment: EnrollmentSnapshotData,
+    structure: CourseLearningStructure,
+  ) {
+    if (!this.matchesVersion(enrollment, structure))
+      throw apiError(
+        'CONTENT_VERSION_MISMATCH',
+        'Notification context must match the enrollment',
+      );
+    await lockCourseMigration(manager, enrollment.courseId);
+    await manager.query(
+      `INSERT INTO learning_notification_context
+       (enrollment_id, enrolled_at, content_version, user_id, course_id, enrollment, structure)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (enrollment_id, enrolled_at, content_version)
+       DO NOTHING`,
+      [
+        enrollment.enrollmentId,
+        enrollment.enrolledAt,
+        enrollment.contentVersion,
+        enrollment.userId,
+        enrollment.courseId,
+        enrollment,
+        structure,
+      ],
+    );
+  }
+
+  /** Called by enrollment delivery only; GETs and ordinary replays never drain checks. */
+  async initializeNotificationContext(
+    manager: EntityManager,
+    enrollment: EnrollmentSnapshotData,
+    pinnedStructure: CourseLearningStructure,
+  ) {
+    await this.pinNotificationContext(manager, enrollment, pinnedStructure);
+    const structure = await this.applyMigrations(
+      enrollment,
+      pinnedStructure,
+      Infinity,
+      manager,
+    );
+    const requirements = [
+      ...structure.completionPolicy.requiredAssessments,
+      ...structure.completionPolicy.chapterPolicies.flatMap(
+        (policy) => policy.requiredAssessments,
+      ),
+    ];
+    const checks = await manager.query<unknown[]>(
+      `DELETE FROM learning_pending_completion_checks AS pending
+       WHERE user_id = $1 AND course_id = $2 AND graded_at >= $3
+         AND EXISTS (SELECT 1 FROM jsonb_array_elements($5::jsonb) requirement
+           WHERE requirement->>'quizId' = pending.quiz_id::text
+             AND (requirement->>'assessmentVersion')::integer = pending.assessment_version)
+         AND NOT EXISTS (SELECT 1 FROM learning_notification_context AS newer
+           WHERE newer.user_id = pending.user_id AND newer.course_id = pending.course_id
+             AND (newer.enrolled_at > $3 OR (newer.enrolled_at = $3 AND newer.content_version > $4))
+             AND newer.enrolled_at <= pending.graded_at)
+       RETURNING event_id`,
+      [
+        enrollment.userId,
+        enrollment.courseId,
+        enrollment.enrolledAt,
+        enrollment.contentVersion,
+        JSON.stringify(requirements),
+      ],
+    );
+    if (!checks.length) return;
+    const { progress } = await this.readCourseProgress(
+      enrollment,
+      structure,
+      Infinity,
+      manager,
+    );
+    if (progress.status === 'COMPLETED')
+      await this.notifyCourseCompleted(manager, enrollment, structure);
+  }
+
+  async observeAssessment(
+    manager: EntityManager,
+    userId: string,
+    courseId: string,
+    gradedAt: string,
+    eventId: string,
+    assessment: Pick<GradedAssessmentSummary, 'quizId' | 'assessmentVersion'>,
+  ) {
+    await lockCourseMigration(manager, courseId);
+    const contexts = await manager.query<
+      Array<{
+        enrollment: EnrollmentSnapshotData;
+        structure: CourseLearningStructure;
+      }>
+    >(
+      `SELECT enrollment, structure FROM learning_notification_context
+       WHERE user_id = $1 AND course_id = $2 AND enrolled_at <= $3
+       ORDER BY enrolled_at DESC, content_version DESC LIMIT 1`,
+      [userId, courseId, gradedAt],
+    );
+    const context = contexts[0];
+    const migrated = context
+      ? await this.applyMigrations(
+          context.enrollment,
+          context.structure,
+          Infinity,
+          manager,
+        )
+      : undefined;
+    const requirements = migrated
+      ? [
+          ...migrated.completionPolicy.requiredAssessments,
+          ...migrated.completionPolicy.chapterPolicies.flatMap(
+            (policy) => policy.requiredAssessments,
+          ),
+        ]
+      : [];
+    if (
+      !context ||
+      !requirements.some(
+        (row) =>
+          row.quizId === assessment.quizId &&
+          row.assessmentVersion === assessment.assessmentVersion,
+      )
+    )
+      return async () => {
+        // Preserve legacy quiz projection even if no enrollment event has been consumed yet.
+        await manager.query(
+          `INSERT INTO learning_pending_completion_checks (event_id, user_id, course_id, graded_at, quiz_id, assessment_version)
+         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+          [
+            eventId,
+            userId,
+            courseId,
+            gradedAt,
+            assessment.quizId,
+            assessment.assessmentVersion,
+          ],
+        );
+      };
+    return this.observeCompletion(
+      manager,
+      context.enrollment,
+      context.structure,
+    );
+  }
+
   async getLessonProgress(
     lessonId: string,
     context: CourseRequestContext,
@@ -78,8 +281,14 @@ export class ProgressService {
     body: CompleteLessonRequest,
     context: CourseRequestContext,
   ): Promise<LessonProgressData> {
-    const { enrollment, structure, lesson, chapterId, earlierLessons } =
-      await this.findLesson(lessonId, context);
+    const {
+      enrollment,
+      structure,
+      rawStructure,
+      lesson,
+      chapterId,
+      earlierLessons,
+    } = await this.findLesson(lessonId, context);
     const { contentVersion } = enrollment;
     if (body.contentVersion !== contentVersion) {
       throw apiError(
@@ -124,6 +333,7 @@ export class ProgressService {
         migrationCount: evidence.migrationCount,
       },
       lessonMigrationGeneration(lesson, evidence),
+      (manager) => this.observeCompletion(manager, enrollment, rawStructure),
     );
     return this.lessonProgress(
       enrollment,
@@ -593,10 +803,15 @@ export class ProgressService {
         index,
       );
 
-      const result = await this.completions.complete(enrollment, itemId, {
-        courseId: enrollment.courseId,
-        migrationCount: evidence.migrationCount,
-      });
+      const result = await this.completions.complete(
+        enrollment,
+        itemId,
+        {
+          courseId: enrollment.courseId,
+          migrationCount: evidence.migrationCount,
+        },
+        (manager) => this.observeCompletion(manager, enrollment, rawStructure),
+      );
       return {
         learningItemId: itemId,
         contentVersion: enrollment.contentVersion,
@@ -909,6 +1124,7 @@ export class ProgressService {
       return {
         enrollment,
         structure,
+        rawStructure,
         ...lessons[index],
         earlierLessons: lessons.slice(0, index),
       };

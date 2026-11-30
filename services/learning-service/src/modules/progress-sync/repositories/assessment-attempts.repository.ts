@@ -1,5 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
-import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import type { ProgressService } from '../../progress/progress.service';
+import { Injectable, Optional } from '@nestjs/common';
 import type {
   AttemptAccessData,
   AttemptGradedV2Event,
@@ -11,6 +13,7 @@ import type {
 } from '@lms/contracts';
 import { IsNull, Raw } from 'typeorm';
 import type { EntityManager } from 'typeorm';
+import { lockCourseMigration } from '../../../database/course-migration-lock';
 import { LearningDatabase } from '../../../database/learning-database';
 import { AssessmentAttempt } from '../entities/assessment-attempt.entity';
 import { AssessmentSyncReceipt } from '../entities/assessment-sync-receipt.entity';
@@ -47,7 +50,10 @@ function normalizeResult(
 
 @Injectable()
 export class AssessmentAttemptsRepository {
-  constructor(private readonly database: LearningDatabase) {}
+  constructor(
+    private readonly database: LearningDatabase,
+    @Optional() private readonly modules?: ModuleRef,
+  ) {}
 
   async record(event: AttemptGradedV2Event): Promise<'SYNCED' | 'CONFLICT'> {
     const key = receiptKey(event);
@@ -55,6 +61,8 @@ export class AssessmentAttemptsRepository {
     return this.database.run(async (database) => {
       try {
         await database.transaction(async (manager) => {
+          // Serialize with item/lesson writes before taking the receipt lock.
+          await lockCourseMigration(manager, key.courseId);
           const receipts = manager.getRepository(AssessmentSyncReceipt);
           await receipts
             .createQueryBuilder()
@@ -78,6 +86,25 @@ export class AssessmentAttemptsRepository {
           }
 
           const attempts = manager.getRepository(AssessmentAttempt);
+          const existing = await attempts.findOneBy({
+            attemptId: key.attemptId,
+            assessmentVersion: key.assessmentVersion,
+          });
+          const observer =
+            !existing && this.modules
+              ? this.modules.get<ProgressService>(
+                  'LEARNING_COMPLETION_OBSERVER',
+                  { strict: false },
+                )
+              : undefined;
+          const afterMutation = await observer?.observeAssessment(
+            manager,
+            key.userId,
+            key.courseId,
+            payload.gradedAt,
+            event.eventId,
+            payload,
+          );
           await attempts
             .createQueryBuilder()
             .insert()
@@ -100,6 +127,7 @@ export class AssessmentAttemptsRepository {
             throw new AssessmentEventConflict();
           }
           await this.writeReceipt(manager, event, 'SYNCED');
+          await afterMutation?.();
         });
         return 'SYNCED';
       } catch (error) {

@@ -1,3 +1,5 @@
+import { NotificationOutbox } from '../modules/notifications/notification-outbox.entity';
+import { LearningNotifications1796002000000 } from './migrations/1796002000000-learning-notifications';
 import { HttpException, Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -38,6 +40,7 @@ export function createLearningDataSource(url: string | undefined): DataSource {
     type: 'postgres',
     url,
     entities: [
+      NotificationOutbox,
       ItemCompletion,
       LessonCompletion,
       LearningResume,
@@ -53,6 +56,7 @@ export function createLearningDataSource(url: string | undefined): DataSource {
       CertificateDocument,
     ],
     migrations: [
+      LearningNotifications1796002000000,
       CreateItemCompletions1794528000000,
       CreateAssessmentAttempts1794528000001,
       CreateAssessmentSyncReceipts1794528000002,

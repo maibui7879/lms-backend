@@ -223,6 +223,31 @@ describe('Learner enrollment-pinned content delivery', () => {
     }
   });
 
+  it('labels legacy original items with the pinned snapshot, never the latest course version', async () => {
+    enrolledVersion = 3;
+    const item = items[0]!;
+    const originalVersion = item.contentVersion;
+    item.contentVersion = 2; // Last draft edit before the initial publication.
+    try {
+      const outline = await request(app.getHttpServer())
+        .get(`/api/v1/courses/${courseId}/outline`)
+        .set('x-mock-user', 'studentA')
+        .expect(200);
+      expect(outline.body.data.contentVersion).toBe(3);
+      expect(
+        outline.body.data.chapters[0].lessons[0].items[0].contentVersion,
+      ).toBe(3);
+      const list = await request(app.getHttpServer())
+        .get(`/api/v1/lessons/${ids[0]![1]}/learning-items`)
+        .set('x-mock-user', 'studentA')
+        .expect(200);
+      expect(list.body.data[0].contentVersion).toBe(3);
+      expect(item.contentVersion).toBe(2);
+    } finally {
+      item.contentVersion = originalVersion;
+    }
+  });
+
   it('denies users without enrollment, but owner/admin previews remain current', async () => {
     enrolled = false;
     await request(app.getHttpServer())

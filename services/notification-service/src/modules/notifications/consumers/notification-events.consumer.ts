@@ -9,6 +9,8 @@ import {
   ContractValidationError,
   COURSE_REVIEW_NOTIFICATION_ROUTING_KEY,
   ENROLLMENT_CREATED_V2_ROUTING_KEY,
+  NOTIFICATION_REQUESTED_ROUTING_KEY,
+  ATTEMPT_GRADED_V2_ROUTING_KEY,
 } from '@lms/contracts';
 import { NotificationInboxService } from '../services/notification-inbox.service';
 
@@ -124,6 +126,12 @@ export class NotificationEventsConsumer
         ENROLLMENT_CREATED_V2_ROUTING_KEY,
       );
       this.channel = channel;
+      for (const routingKey of [
+        NOTIFICATION_REQUESTED_ROUTING_KEY,
+        ATTEMPT_GRADED_V2_ROUTING_KEY,
+      ]) {
+        await channel.bindQueue(QUEUE, 'lms.events', routingKey);
+      }
       const subscription = await channel.consume(QUEUE, (message) => {
         if (!message) return;
         const work = this.handle(message, channel);

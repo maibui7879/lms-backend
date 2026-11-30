@@ -19,6 +19,13 @@ import { UsersService } from './users.service';
 export class InternalUsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  @Get('notification-administrators')
+  @InternalScope('getNotificationAdministrators')
+  @ApiOperation({ summary: 'Get active administrator IDs for notifications' })
+  async getNotificationAdministrators() {
+    return this.usersService.getNotificationAdministrators();
+  }
+
   @Get(':id')
   @InternalScope('getUserSummary')
   @ApiOperation({ summary: 'Get minimal user summary for internal services' })

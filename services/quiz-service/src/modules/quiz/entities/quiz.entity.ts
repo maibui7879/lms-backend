@@ -15,6 +15,9 @@ export class Quiz {
   @Column({ name: 'course_id', type: 'uuid' })
   courseId!: string;
 
+  @Column({ name: 'revision_id', type: 'uuid', nullable: true })
+  revisionId?: string | null;
+
   @Column({ name: 'chapter_id', type: 'uuid' })
   chapterId!: string;
 

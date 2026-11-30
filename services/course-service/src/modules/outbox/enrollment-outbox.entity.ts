@@ -3,6 +3,7 @@ import type {
   EnrollmentCreatedV2Event,
   EnrollmentCancelledEvent,
   CourseReviewNotificationEvent,
+  NotificationRequestedEvent,
 } from '@lms/contracts';
 
 @Entity('course_event_outbox')
@@ -20,7 +21,8 @@ export class EnrollmentOutboxEvent {
   event!:
     | EnrollmentCreatedV2Event
     | EnrollmentCancelledEvent
-    | CourseReviewNotificationEvent;
+    | CourseReviewNotificationEvent
+    | NotificationRequestedEvent;
 
   @Column({ type: 'timestamptz' })
   createdAt!: Date;

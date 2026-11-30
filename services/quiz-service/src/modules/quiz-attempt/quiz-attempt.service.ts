@@ -581,7 +581,26 @@ export class QuizAttemptService {
           }),
         );
       }
-      const data = this.delivery(attempt);
+      // A new start key can resume an existing attempt. Restore its persisted
+      // selections instead of making the client believe the answer set is empty.
+      const savedAnswers = active
+        ? await manager
+            .getRepository(AttemptAnswer)
+            .findBy({ attemptId: attempt.id })
+        : [];
+      const selections = new Map(
+        savedAnswers.map((answer) => [
+          answer.questionId,
+          answer.selectedChoiceIds,
+        ]),
+      );
+      const answers = (attempt.questionsSnapshot as QuestionSnapshot[])
+        .filter((question) => selections.has(question.id))
+        .map((question) => ({
+          questionId: question.id,
+          selectedChoiceIds: selections.get(question.id)!,
+        }));
+      const data = this.delivery(attempt, answers);
       const response: ApiResponse<StartAttemptData> = {
         data,
         meta: { requestId: context.requestId },

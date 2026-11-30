@@ -19,3 +19,4 @@ export * from './validation';
 export * from './errors';
 export * from './events/enrollment-created.v2';
 export * from './events/course-review-notification.v1';
+export * from './events/notification-requested.v1';

@@ -4,6 +4,8 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
@@ -87,6 +89,7 @@ export class QuizAnswerController {
   }
 
   @Post(':id/submit')
+  @HttpCode(HttpStatus.OK)
   async submit(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('idempotency-key') key: string | undefined,

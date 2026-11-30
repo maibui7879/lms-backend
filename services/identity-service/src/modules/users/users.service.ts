@@ -1,3 +1,4 @@
+import { enqueueNotification } from '../notifications/enqueue-notification';
 import type { AccountStatus, UserRole } from '@lms/contracts';
 import {
   BadRequestException,
@@ -198,39 +199,57 @@ export class UsersService {
   }
 
   async createRoleRequest(userId: string, dto: CreateRoleRequestDto) {
-    const user = await this.findById(userId);
-    if (!user) {
-      throw new NotFoundException({
-        code: 'NOT_FOUND',
-        message: 'User not found',
+    return this.userRepo.manager.transaction(async (manager) => {
+      const userRepo = manager.getRepository(UserEntity);
+      const roleRequestRepo = manager.getRepository(RoleRequestEntity);
+      const user = await userRepo.findOne({
+        where: { id: userId },
+        lock: { mode: 'pessimistic_write' },
       });
-    }
+      if (!user) {
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: 'User not found',
+        });
+      }
 
-    if (user.role !== 'STUDENT') {
-      throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
-        message: `Current role (${user.role}) cannot request an upgrade to INSTRUCTOR`,
+      if (user.role !== 'STUDENT') {
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          message: `Current role (${user.role}) cannot request an upgrade to INSTRUCTOR`,
+        });
+      }
+
+      const existingPending = await roleRequestRepo.findOne({
+        where: { userId, status: RoleRequestStatus.PENDING },
       });
-    }
+      if (existingPending) {
+        throw new ConflictException({
+          code: 'VERSION_CONFLICT',
+          message:
+            'You already have a pending request waiting for admin review',
+        });
+      }
 
-    const existingPending = await this.roleRequestRepo.findOne({
-      where: { userId, status: RoleRequestStatus.PENDING },
+      const request = roleRequestRepo.create({
+        userId,
+        requestedRole: Role.INSTRUCTOR,
+        reason: dto.reason.trim(),
+        status: RoleRequestStatus.PENDING,
+      });
+
+      const saved = await roleRequestRepo.save(request);
+      await enqueueNotification(manager, {
+        recipient: { kind: 'ADMINS' },
+        type: 'INSTRUCTOR_REQUESTED',
+        courseId: null,
+        revisionId: null,
+        resourceId: saved.id,
+        title: 'Instructor application submitted',
+        message: 'An instructor application is awaiting review.',
+      });
+      return saved;
     });
-    if (existingPending) {
-      throw new ConflictException({
-        code: 'VERSION_CONFLICT',
-        message: 'You already have a pending request waiting for admin review',
-      });
-    }
-
-    const request = this.roleRequestRepo.create({
-      userId,
-      requestedRole: Role.INSTRUCTOR,
-      reason: dto.reason.trim(),
-      status: RoleRequestStatus.PENDING,
-    });
-
-    return this.roleRequestRepo.save(request);
   }
 
   async getMyRoleRequests(userId: string) {
@@ -281,7 +300,10 @@ export class UsersService {
       const auditRepo = manager.getRepository(UserAuditEntity);
       const tokenRepo = manager.getRepository(RefreshTokenEntity);
 
-      const request = await reqRepo.findOne({ where: { id: requestId } });
+      const request = await reqRepo.findOne({
+        where: { id: requestId },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (!request) {
         throw new NotFoundException({
           code: 'NOT_FOUND',
@@ -305,6 +327,7 @@ export class UsersService {
       if (dto.decision === RoleRequestStatus.APPROVED) {
         const targetUser = await userRepo.findOne({
           where: { id: request.userId },
+          lock: { mode: 'pessimistic_write' },
         });
         if (!targetUser) {
           throw new NotFoundException({
@@ -338,6 +361,21 @@ export class UsersService {
         );
       }
 
+      await enqueueNotification(manager, {
+        recipient: { kind: 'USER', userId: request.userId },
+        type:
+          dto.decision === RoleRequestStatus.APPROVED
+            ? 'INSTRUCTOR_APPROVED'
+            : 'INSTRUCTOR_REJECTED',
+        courseId: null,
+        revisionId: null,
+        resourceId: request.id,
+        title: 'Instructor application reviewed',
+        message:
+          dto.decision === RoleRequestStatus.APPROVED
+            ? 'Your instructor application was approved.'
+            : 'Your instructor application was rejected.',
+      });
       return request;
     });
   }
@@ -766,13 +804,24 @@ export class UsersService {
       const tokenRepo = manager.getRepository(RefreshTokenEntity);
       const auditRepo = manager.getRepository(UserAuditEntity);
 
-      const user = await userRepo.findOne({ where: { id: targetUserId } });
+      const user = await userRepo.findOne({
+        where: { id: targetUserId },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (!user) {
         throw new NotFoundException({
           code: 'NOT_FOUND',
           message: 'User not found',
         });
       }
+
+      if (user.version !== dto.expectedVersion) {
+        throw new ConflictException({
+          code: 'VERSION_CONFLICT',
+          message: 'User record has been modified by another request',
+        });
+      }
+      if (user.role === dto.role) return this.toUserProfile(user);
 
       if (user.role === 'ADMIN' && dto.role !== 'ADMIN') {
         await this.ensureNotLastActiveAdmin(manager, user);
@@ -804,6 +853,15 @@ export class UsersService {
         }),
       );
 
+      await enqueueNotification(manager, {
+        recipient: { kind: 'USER', userId: targetUserId },
+        type: 'ROLE_CHANGED',
+        courseId: null,
+        revisionId: null,
+        resourceId: targetUserId,
+        title: 'Role changed',
+        message: 'Your account role was changed to ' + dto.role + '.',
+      });
       const updated = await userRepo.findOne({ where: { id: targetUserId } });
       if (!updated) {
         throw new NotFoundException({
@@ -846,6 +904,15 @@ export class UsersService {
       limit,
       total,
     };
+  }
+
+  async getNotificationAdministrators() {
+    const users = await this.userRepo.find({
+      select: { id: true },
+      where: { role: 'ADMIN', status: UserStatus.ACTIVE },
+      order: { id: 'ASC' },
+    });
+    return { userIds: users.map((user) => user.id) };
   }
 
   async getInternalUserSummary(userId: string) {

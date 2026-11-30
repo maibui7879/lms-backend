@@ -1,3 +1,4 @@
+import { EnrollmentContextConsumer } from '../notifications/enrollment-context.consumer';
 import { Module } from '@nestjs/common';
 import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { requestContext } from '../../common/request-context';
@@ -25,7 +26,9 @@ import { CourseItemsMigrationService } from './migrations/course-items-migration
     CourseItemsMigrationController,
   ],
   providers: [
+    EnrollmentContextConsumer,
     ProgressService,
+    { provide: 'LEARNING_COMPLETION_OBSERVER', useExisting: ProgressService },
     QuizScoresService,
     CourseClient,
     ItemCompletionsRepository,

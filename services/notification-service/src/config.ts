@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import type { DataSourceOptions } from 'typeorm';
 import { Notification } from './modules/notifications/entities/notification.entity';
 import { Notifications1795478400000 } from './database/migrations/1795478400000-notifications';
+import { GeneralNotifications1796100000000 } from './database/migrations/1796100000000-general-notifications';
 
 export const envFiles = [
   resolve(__dirname, '../.env'),
@@ -41,7 +42,7 @@ export function databaseOptions(
     url: config.DATABASE_URL as string,
     schema: 'notification',
     entities: [Notification],
-    migrations: [Notifications1795478400000],
+    migrations: [Notifications1795478400000, GeneralNotifications1796100000000],
     synchronize: false,
     logging: false,
     extra: { connectionTimeoutMillis: 10000, statement_timeout: 5000 },

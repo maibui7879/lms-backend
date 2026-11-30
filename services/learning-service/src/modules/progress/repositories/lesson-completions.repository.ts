@@ -51,12 +51,14 @@ export class LessonCompletionsRepository {
     lessonId: string,
     version: CourseMutationVersion,
     requiredGeneration = 0,
+    observe?: (manager: EntityManager) => Promise<() => Promise<void>>,
   ) {
     const scope = progressScope(enrollment);
     const key = { ...scope, lessonId };
     return this.database.run((database) =>
       database.transaction(async (manager) => {
         await checkCourseMutation(manager, version);
+        const afterMutation = await observe?.(manager);
         const repository = manager.getRepository(LessonCompletion);
         if (!(await repository.existsBy(key)))
           await repository.update(
@@ -87,6 +89,7 @@ export class LessonCompletionsRepository {
           .orIgnore()
           .updateEntity(false)
           .execute();
+        await afterMutation?.();
         return repository.findOneByOrFail(key);
       }),
     );

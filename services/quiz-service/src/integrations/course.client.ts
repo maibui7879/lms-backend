@@ -1,6 +1,7 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { ERROR_HTTP_STATUS, parseContract } from '@lms/contracts';
 import { createInternalServiceToken } from '../common/auth/identity-service-token';
+import { fetchServiceGet, propagateBusinessError } from './service-http';
 import type {
   CourseOutlineData,
   CourseAccessData,
@@ -176,6 +177,7 @@ export class CourseClient {
   async requireQuizPlacement(
     request: CreateQuizRequest,
     context: CourseRequestContext,
+    requireEditable = true,
   ): Promise<void> {
     this.assertOwnerReviewPage(
       await this.get(
@@ -186,12 +188,12 @@ export class CourseClient {
       request.courseId,
     );
 
-    const rawOutline = await this.get(
-      `/api/v1/courses/${request.courseId}/outline`,
+    const outline = await this.authoringOutline(
+      request.courseId,
+      request.revisionId,
       context,
-      'NOT_COURSE_OWNER',
+      requireEditable,
     );
-    const outline = this.parseOutline(rawOutline, request.courseId);
     const chapter = outline.chapters.find(
       (item) => item.id.toLowerCase() === request.chapterId.toLowerCase(),
     );
@@ -224,13 +226,14 @@ export class CourseClient {
     quizId: string,
     courseId: string,
     context: CourseRequestContext,
+    revisionId?: string | null,
   ): Promise<boolean> {
-    const raw = await this.get(
-      `/api/v1/courses/${courseId}/outline`,
+    const outline = await this.authoringOutline(
+      courseId,
+      revisionId,
       context,
-      'NOT_COURSE_OWNER',
+      false,
     );
-    const outline = this.parseOutline(raw, courseId);
     return outline.chapters.some(
       (chapter) =>
         chapter.endSectionQuiz?.quizId.toLowerCase() === quizId.toLowerCase() ||
@@ -248,12 +251,12 @@ export class CourseClient {
     quiz: CreateQuizRequest & { id: string; assessmentVersion: number },
     context: CourseRequestContext,
   ): Promise<void> {
-    const raw = await this.get(
-      `/api/v1/courses/${quiz.courseId}/outline`,
+    const outline = await this.authoringOutline(
+      quiz.courseId,
+      quiz.revisionId,
       context,
-      'NOT_COURSE_OWNER',
+      true,
     );
-    const outline = this.parseOutline(raw, quiz.courseId);
     const chapter = outline.chapters.find(
       (item) => item.id.toLowerCase() === quiz.chapterId.toLowerCase(),
     );
@@ -281,6 +284,77 @@ export class CourseClient {
       );
   }
 
+  private async authoringOutline(
+    courseId: string,
+    revisionId: string | null | undefined,
+    context: CourseRequestContext,
+    requireEditable: boolean,
+  ): Promise<CourseOutlineData> {
+    if (!revisionId)
+      return this.parseOutline(
+        await this.get(
+          `/api/v1/courses/${courseId}/outline`,
+          context,
+          'NOT_COURSE_OWNER',
+        ),
+        courseId,
+      );
+    let revision;
+    try {
+      revision = parseContract(
+        'CourseRevisionData',
+        await this.get(
+          `/api/v1/course-revisions/${revisionId}`,
+          context,
+          'NOT_COURSE_OWNER',
+        ),
+      );
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw this.domainError(
+        'SERVICE_UNAVAILABLE',
+        'Course returned an invalid revision',
+      );
+    }
+    if (
+      revision.id.toLowerCase() !== revisionId.toLowerCase() ||
+      revision.courseId.toLowerCase() !== courseId.toLowerCase()
+    )
+      throw this.domainError(
+        'CONTENT_VERSION_MISMATCH',
+        'Revision does not belong to the requested course',
+      );
+    if (requireEditable && !['DRAFT', 'REJECTED'].includes(revision.status))
+      throw this.domainError(
+        'REVISION_CONFLICT',
+        'Quiz authoring requires a draft or rejected course revision',
+      );
+    const outline = this.parseOutline(
+      await this.get(
+        `/api/v1/course-revisions/${revisionId}/outline`,
+        context,
+        'NOT_COURSE_OWNER',
+      ),
+      courseId,
+    );
+    if (
+      outline.revisionId.toLowerCase() !== revisionId.toLowerCase() ||
+      outline.chapters.some(
+        (chapter) =>
+          chapter.revisionId.toLowerCase() !== revisionId.toLowerCase() ||
+          chapter.lessons.some(
+            (lesson) =>
+              lesson.revisionId.toLowerCase() !== revisionId.toLowerCase(),
+          ),
+      )
+    )
+      throw this.domainError(
+        'CONTENT_VERSION_MISMATCH',
+        'Course returned content outside the requested revision',
+      );
+    return outline;
+  }
+
   private async get(
     path: string,
     context: CourseRequestContext,
@@ -302,13 +376,12 @@ export class CourseClient {
           'Course authorization context is unavailable',
         );
 
-      response = await fetch(url, {
+      response = await fetchServiceGet(url, {
         headers: {
           ...(authorization ? { Authorization: authorization } : {}),
           ...(useMockUser ? { 'X-Mock-User': context.mockUser! } : {}),
           'X-Request-Id': context.requestId,
         },
-        signal: AbortSignal.timeout(3000),
         redirect: 'error',
       });
     } catch (error) {
@@ -321,6 +394,7 @@ export class CourseClient {
       );
     }
 
+    await propagateBusinessError(response);
     if (response.status === 401)
       throw this.domainError(
         'UNAUTHORIZED',

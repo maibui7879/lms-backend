@@ -2,6 +2,7 @@ import { ForbiddenException, HttpException, Injectable } from '@nestjs/common';
 import { ERROR_HTTP_STATUS, parseContract } from '@lms/contracts';
 import type { CourseLearningStructure, QuizData } from '@lms/contracts';
 import type { CourseRequestContext } from './course.client';
+import { fetchServiceGet, propagateBusinessError } from './service-http';
 
 @Injectable()
 export class LearningClient {
@@ -129,7 +130,7 @@ export class LearningClient {
       );
     let response: Response;
     try {
-      response = await fetch(
+      response = await fetchServiceGet(
         new URL(path, process.env.LEARNING_URL ?? 'http://127.0.0.1:3004'),
         {
           headers: {
@@ -138,7 +139,6 @@ export class LearningClient {
               : { Authorization: context.authorization! }),
             'X-Request-Id': context.requestId,
           },
-          signal: AbortSignal.timeout(3000),
           redirect: 'error',
         },
       );
@@ -150,6 +150,7 @@ export class LearningClient {
         'Learning service is unavailable',
       );
     }
+    await propagateBusinessError(response);
     if (response.status === 403)
       throw this.error(
         'PREREQUISITE_NOT_COMPLETED',

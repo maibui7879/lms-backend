@@ -201,8 +201,21 @@ describe('Learning progress (e2e)', () => {
       ack: () => acknowledge(),
       sendToQueue: forwardToDlq,
     } as unknown as ConfirmChannel;
+    // Enrollment consumes on a separate channel. Its subscription must not
+    // replace the quiz-result callback used by the projection assertions below.
+    const enrollmentChannel = {
+      on: jest.fn(),
+      assertExchange: jest.fn(),
+      assertQueue: jest.fn(),
+      bindQueue: jest.fn(),
+      prefetch: jest.fn(),
+      consume: jest.fn(),
+      ack: jest.fn(),
+      nack: jest.fn(),
+    };
     const connection = {
       on: jest.fn(),
+      createChannel: () => Promise.resolve(enrollmentChannel),
       createConfirmChannel: () => Promise.resolve(channel),
       close: () => Promise.resolve(),
     };
@@ -261,6 +274,16 @@ describe('Learning progress (e2e)', () => {
       .compile();
     app = module.createNestApplication();
     await app.init();
+    expect(enrollmentChannel.consume).toHaveBeenCalledWith(
+      'learning.enrollment-context.v2',
+      expect.any(Function),
+      { noAck: false },
+    );
+    expect(channel.consume).toHaveBeenCalledWith(
+      'learning.quiz-results.v2',
+      expect.any(Function),
+      { noAck: false },
+    );
   });
 
   beforeEach(() => {

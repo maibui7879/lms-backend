@@ -85,6 +85,25 @@ describe('InternalApiGuard - Service-to-Service RS256 JWT & Strict Operation Sco
     return { context, guard };
   };
 
+  it.each([
+    'notification-service',
+    'course-service',
+    'api-gateway',
+    'identity-service',
+  ])('restricts administrator discovery caller %s', (sub) => {
+    const token = signInternalJwt({
+      sub,
+      scope: 'getNotificationAdministrators',
+    });
+    const { context, guard } = makeContext(
+      'Bearer ' + token,
+      'getNotificationAdministrators',
+    );
+    if (sub === 'notification-service')
+      expect(guard.canActivate(context)).toBe(true);
+    else expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
+  });
+
   it('allows valid RS256 token with exact getUserAccess scope', () => {
     const token = signInternalJwt({ scope: 'getUserAccess' });
     const { context, guard } = makeContext(

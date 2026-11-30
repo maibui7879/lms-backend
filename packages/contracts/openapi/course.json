@@ -6835,6 +6835,17 @@
       "CourseData": {
         "type": "object",
         "properties": {
+          "category": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "\\S"
+            },
+            "maxItems": 50,
+            "uniqueItems": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -6902,12 +6913,6 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 300,
-            "pattern": "\\S"
-          },
-          "category": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100,
             "pattern": "\\S"
           },
           "tags": {
@@ -7557,10 +7562,25 @@
             "pattern": "\\S"
           },
           "category": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100,
-            "pattern": "\\S"
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "pattern": "\\S"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "\\S"
+                },
+                "maxItems": 50,
+                "uniqueItems": true
+              }
+            ]
           },
           "tags": {
             "type": "array",
@@ -7655,8 +7675,15 @@
             "format": "uuid"
           },
           "courseId": {
-            "type": "string",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "uuid"
+              }
+            ]
           },
           "revisionId": {
             "anyOf": [
@@ -7671,6 +7698,10 @@
           },
           "type": {
             "anyOf": [
+              {
+                "type": "string",
+                "const": "CERTIFICATE_REVOKED"
+              },
               {
                 "type": "string",
                 "const": "ENROLLMENT_SUCCEEDED"
@@ -7690,6 +7721,61 @@
               {
                 "type": "string",
                 "const": "REVISION_REJECTED"
+              },
+              {
+                "type": "string",
+                "const": "INSTRUCTOR_REQUESTED"
+              },
+              {
+                "type": "string",
+                "const": "INSTRUCTOR_APPROVED"
+              },
+              {
+                "type": "string",
+                "const": "INSTRUCTOR_REJECTED"
+              },
+              {
+                "type": "string",
+                "const": "ROLE_CHANGED"
+              },
+              {
+                "type": "string",
+                "const": "COURSE_SUBMITTED"
+              },
+              {
+                "type": "string",
+                "const": "REVISION_SUBMITTED"
+              },
+              {
+                "type": "string",
+                "const": "DISCUSSION_CREATED"
+              },
+              {
+                "type": "string",
+                "const": "DISCUSSION_REPLIED"
+              },
+              {
+                "type": "string",
+                "const": "COURSE_COMPLETED"
+              },
+              {
+                "type": "string",
+                "const": "CERTIFICATE_ISSUED"
+              },
+              {
+                "type": "string",
+                "const": "QUIZ_GRADED"
+              }
+            ]
+          },
+          "resourceId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "uuid"
               }
             ]
           },
@@ -8812,10 +8898,25 @@
             "pattern": "\\S"
           },
           "category": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100,
-            "pattern": "\\S"
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "pattern": "\\S"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "\\S"
+                },
+                "maxItems": 50,
+                "uniqueItems": true
+              }
+            ]
           },
           "tags": {
             "type": "array",
@@ -9231,6 +9332,10 @@
           {
             "type": "object",
             "properties": {
+              "revisionId": {
+                "type": "string",
+                "format": "uuid"
+              },
               "courseId": {
                 "type": "string",
                 "format": "uuid"
@@ -9269,6 +9374,10 @@
           {
             "type": "object",
             "properties": {
+              "revisionId": {
+                "type": "string",
+                "format": "uuid"
+              },
               "courseId": {
                 "type": "string",
                 "format": "uuid"
@@ -9308,6 +9417,10 @@
       "CreateQuizRequestBase": {
         "type": "object",
         "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "courseId": {
             "type": "string",
             "format": "uuid"
@@ -12368,6 +12481,23 @@
         ],
         "additionalProperties": false
       },
+      "NotificationAdministratorsData": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "userIds"
+        ],
+        "additionalProperties": false
+      },
       "NotificationCreatedPayload": {
         "type": "object",
         "properties": {
@@ -12410,6 +12540,292 @@
           }
         },
         "additionalProperties": false
+      },
+      "NotificationRequestedEvent": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "type": "string",
+            "const": "notification.requested"
+          },
+          "version": {
+            "type": "integer",
+            "const": 1,
+            "minimum": 1
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "producer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "course-service"
+              },
+              {
+                "type": "string",
+                "const": "identity-service"
+              },
+              {
+                "type": "string",
+                "const": "learning-service"
+              }
+            ]
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object",
+            "properties": {
+              "recipient": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "USER"
+                      },
+                      "userId": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "userId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "ADMINS"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "type": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "CERTIFICATE_REVOKED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "ENROLLMENT_SUCCEEDED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "COURSE_APPROVED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "COURSE_REJECTED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "REVISION_APPROVED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "REVISION_REJECTED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "INSTRUCTOR_REQUESTED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "INSTRUCTOR_APPROVED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "INSTRUCTOR_REJECTED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "ROLE_CHANGED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "COURSE_SUBMITTED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "REVISION_SUBMITTED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "DISCUSSION_CREATED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "DISCUSSION_REPLIED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "COURSE_COMPLETED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "CERTIFICATE_ISSUED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "QUIZ_GRADED"
+                  }
+                ]
+              },
+              "courseId": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                ]
+              },
+              "revisionId": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                ]
+              },
+              "resourceId": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "recipient",
+              "type",
+              "courseId",
+              "revisionId",
+              "resourceId",
+              "title",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "eventId",
+          "eventType",
+          "version",
+          "occurredAt",
+          "producer",
+          "correlationId",
+          "payload"
+        ],
+        "additionalProperties": false
+      },
+      "NotificationType": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "CERTIFICATE_REVOKED"
+          },
+          {
+            "type": "string",
+            "const": "ENROLLMENT_SUCCEEDED"
+          },
+          {
+            "type": "string",
+            "const": "COURSE_APPROVED"
+          },
+          {
+            "type": "string",
+            "const": "COURSE_REJECTED"
+          },
+          {
+            "type": "string",
+            "const": "REVISION_APPROVED"
+          },
+          {
+            "type": "string",
+            "const": "REVISION_REJECTED"
+          },
+          {
+            "type": "string",
+            "const": "INSTRUCTOR_REQUESTED"
+          },
+          {
+            "type": "string",
+            "const": "INSTRUCTOR_APPROVED"
+          },
+          {
+            "type": "string",
+            "const": "INSTRUCTOR_REJECTED"
+          },
+          {
+            "type": "string",
+            "const": "ROLE_CHANGED"
+          },
+          {
+            "type": "string",
+            "const": "COURSE_SUBMITTED"
+          },
+          {
+            "type": "string",
+            "const": "REVISION_SUBMITTED"
+          },
+          {
+            "type": "string",
+            "const": "DISCUSSION_CREATED"
+          },
+          {
+            "type": "string",
+            "const": "DISCUSSION_REPLIED"
+          },
+          {
+            "type": "string",
+            "const": "COURSE_COMPLETED"
+          },
+          {
+            "type": "string",
+            "const": "CERTIFICATE_ISSUED"
+          },
+          {
+            "type": "string",
+            "const": "QUIZ_GRADED"
+          }
+        ]
       },
       "PageQuery": {
         "type": "object",
@@ -13230,6 +13646,10 @@
           {
             "type": "object",
             "properties": {
+              "revisionId": {
+                "type": "string",
+                "format": "uuid"
+              },
               "courseId": {
                 "type": "string",
                 "format": "uuid"
@@ -13305,6 +13725,10 @@
           {
             "type": "object",
             "properties": {
+              "revisionId": {
+                "type": "string",
+                "format": "uuid"
+              },
               "courseId": {
                 "type": "string",
                 "format": "uuid"
@@ -14913,10 +15337,25 @@
             "pattern": "\\S"
           },
           "category": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100,
-            "pattern": "\\S"
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "pattern": "\\S"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "\\S"
+                },
+                "maxItems": 50,
+                "uniqueItems": true
+              }
+            ]
           },
           "tags": {
             "type": "array",
@@ -15537,11 +15976,11 @@
             "anyOf": [
               {
                 "type": "string",
-                "const": "STATUS_CHANGED"
+                "const": "ROLE_CHANGED"
               },
               {
                 "type": "string",
-                "const": "ROLE_CHANGED"
+                "const": "STATUS_CHANGED"
               }
             ]
           },

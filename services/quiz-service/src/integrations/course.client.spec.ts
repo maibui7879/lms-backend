@@ -79,6 +79,175 @@ describe('CourseClient', () => {
       { status },
     );
 
+  const revision = (status = 'DRAFT', cid = courseId) => ({
+    id: revisionId,
+    courseId: cid,
+    baseContentVersion: 1,
+    contentVersion: null,
+    status,
+    createdBy: courseId,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    submittedAt: null,
+    publishedAt: null,
+    version: 1,
+    updateType: 'NORMAL',
+    migrationPolicy: 'KEEP_ENROLLED_VERSION',
+  });
+
+  it.each(['DRAFT', 'REJECTED'])(
+    'uses the %s revision outline instead of current content',
+    async (status) => {
+      fetchMock
+        .mockResolvedValueOnce(reviewsResponse())
+        .mockResolvedValueOnce(outlineResponse(revision(status)))
+        .mockResolvedValueOnce(outlineResponse());
+      await new CourseClient().requireQuizPlacement(
+        { ...request, revisionId },
+        context,
+      );
+      expect(String(fetchMock.mock.calls[1][0])).toContain(
+        `/course-revisions/${revisionId}`,
+      );
+      expect(String(fetchMock.mock.calls[2][0])).toContain(
+        `/course-revisions/${revisionId}/outline`,
+      );
+    },
+  );
+
+  it.each(['IN_REVIEW', 'PUBLISHED'])(
+    'rejects writes in a %s revision',
+    async (status) => {
+      fetchMock
+        .mockResolvedValueOnce(reviewsResponse())
+        .mockResolvedValueOnce(outlineResponse(revision(status)));
+      await expect(
+        new CourseClient().requireQuizPlacement(
+          { ...request, revisionId },
+          context,
+        ),
+      ).rejects.toMatchObject({ response: { code: 'REVISION_CONFLICT' } });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('does not reject read-only question lists after revision publication', async () => {
+    fetchMock
+      .mockResolvedValueOnce(reviewsResponse())
+      .mockResolvedValueOnce(outlineResponse(revision('PUBLISHED')))
+      .mockResolvedValueOnce(outlineResponse());
+    await expect(
+      new CourseClient().requireQuizPlacement(
+        { ...request, revisionId },
+        context,
+        false,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it('rejects a revision owned by a different course without falling back', async () => {
+    fetchMock
+      .mockResolvedValueOnce(reviewsResponse())
+      .mockResolvedValueOnce(outlineResponse(revision('DRAFT', lessonId)));
+    await expect(
+      new CourseClient().requireQuizPlacement(
+        { ...request, revisionId },
+        context,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'CONTENT_VERSION_MISMATCH' } });
+  });
+
+  it('rejects revision access denied by Course', async () => {
+    fetchMock
+      .mockResolvedValueOnce(reviewsResponse())
+      .mockResolvedValueOnce(outlineResponse({}, 403));
+    await expect(
+      new CourseClient().requireQuizPlacement(
+        { ...request, revisionId },
+        context,
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('rejects an outline from a different revision', async () => {
+    fetchMock
+      .mockResolvedValueOnce(reviewsResponse())
+      .mockResolvedValueOnce(outlineResponse(revision()))
+      .mockResolvedValueOnce(
+        outlineResponse({ ...outline, revisionId: courseId }),
+      );
+    await expect(
+      new CourseClient().requireQuizPlacement(
+        { ...request, revisionId },
+        context,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'CONTENT_VERSION_MISMATCH' } });
+  });
+
+  it.each(['LESSON', 'SECTION_END'] as const)(
+    'checks %s publish references inside the authoring revision',
+    async (placement) => {
+      const quizId = '55555555-5555-4555-8555-555555555555';
+      const copy = structuredClone(outline);
+      if (placement === 'SECTION_END')
+        copy.chapters[0].endSectionQuiz = {
+          quizId,
+          assessmentVersion: 1,
+          passingScorePercent: request.policy.passingScorePercent,
+        };
+      else
+        copy.chapters[0].lessons[0].items.push({
+          id: quizId,
+          courseId,
+          lessonId,
+          type: 'QUIZ',
+          quizId,
+          assessmentVersion: 1,
+          title: 'Quiz',
+          required: true,
+          order: 1,
+          contentVersion: 1,
+          version: 1,
+        });
+      fetchMock
+        .mockResolvedValueOnce(outlineResponse(revision()))
+        .mockResolvedValueOnce(outlineResponse(copy));
+      await new CourseClient().requirePublishReference(
+        {
+          ...request,
+          placement,
+          lessonId: placement === 'LESSON' ? lessonId : null,
+          revisionId,
+          id: quizId,
+          assessmentVersion: 1,
+        } as Parameters<CourseClient['requirePublishReference']>[0],
+        context,
+      );
+      fetchMock
+        .mockResolvedValueOnce(outlineResponse(revision()))
+        .mockResolvedValueOnce(outlineResponse(copy));
+      await expect(
+        new CourseClient().hasQuizReference(
+          quizId,
+          courseId,
+          context,
+          revisionId,
+        ),
+      ).resolves.toBe(true);
+    },
+  );
+
+  it('does not publish a quiz whose reference is absent from its revision', async () => {
+    fetchMock
+      .mockResolvedValueOnce(outlineResponse(revision()))
+      .mockResolvedValueOnce(outlineResponse());
+    await expect(
+      new CourseClient().requirePublishReference(
+        { ...request, revisionId, id: courseId, assessmentVersion: 1 },
+        context,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'CONTENT_VERSION_MISMATCH' } });
+  });
+
   beforeEach(() => {
     process.env.NODE_ENV = 'test';
     process.env.COURSE_SERVICE_TOKEN = 'local-course-test-token';

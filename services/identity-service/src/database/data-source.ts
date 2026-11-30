@@ -1,3 +1,4 @@
+import { NotificationOutboxEntity } from '../modules/notifications/notification-outbox.entity';
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import * as dotenv from 'dotenv';
@@ -25,6 +26,7 @@ const AppDataSource = new DataSource({
   url: dbUrl,
   entities: [
     UserEntity,
+    NotificationOutboxEntity,
     UserAuditEntity,
     EmailOtpEntity,
     RoleRequestEntity,

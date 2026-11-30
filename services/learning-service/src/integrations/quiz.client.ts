@@ -6,6 +6,7 @@ import type {
   QuizRecommendationContextQuery,
 } from '@lms/contracts';
 import { apiError } from '../common/api-error';
+import { createServiceToken } from '../common/auth/service-token';
 
 @Injectable()
 export class QuizClient {
@@ -17,6 +18,7 @@ export class QuizClient {
       `/api/v1/internal/attempts/${attemptId}/access`,
       requestId,
       'AttemptAccessData',
+      'getAttemptAccess',
       (access) => access.attemptId.toLowerCase() === attemptId,
     );
   }
@@ -34,6 +36,7 @@ export class QuizClient {
       `/api/v1/internal/quizzes/${quizId}/recommendation-context?${search}`,
       requestId,
       'QuizRecommendationContext',
+      'getQuizRecommendationContext',
       (result) =>
         result.quizId.toLowerCase() === quizId.toLowerCase() &&
         result.courseId.toLowerCase() === query.courseId.toLowerCase() &&
@@ -49,9 +52,14 @@ export class QuizClient {
     path: string,
     requestId: string,
     schema: K,
+    scope: 'getAttemptAccess' | 'getQuizRecommendationContext',
     matches: (data: ReturnType<typeof parseContract<K>>) => boolean,
   ) {
-    const token = process.env.QUIZ_SERVICE_TOKEN?.trim();
+    // Prefer a fresh scoped JWT. Explicit legacy credentials remain compatible
+    // during deployment migration; signing errors never fall back to them.
+    const token = process.env.QUIZ_INTERNAL_JWT_PRIVATE_KEY?.trim()
+      ? createServiceToken('quiz', scope)
+      : process.env.QUIZ_SERVICE_TOKEN?.trim();
     if (!token)
       throw apiError('SERVICE_UNAVAILABLE', 'Quiz service is not configured');
 

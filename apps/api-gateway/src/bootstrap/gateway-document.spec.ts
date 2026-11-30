@@ -22,11 +22,23 @@ describe('Gateway documentation mirrors implemented routes', () => {
     for (const route of gatewayRoutes)
       expect(document.paths[route.path]?.[route.method as 'get']).toBeDefined();
     expect(document.paths['/api/v1/quizzes']?.post).toBeDefined();
-    expect(document.paths['/api/v1/quizzes/{id}']?.get).toBeUndefined();
+    expect(document.paths['/api/v1/quizzes/{id}']?.get).toBeDefined();
     expect(document.paths['/api/v1/users/{id}/profile']?.get?.security).toEqual(
       [{ bearerAuth: [] }],
     );
-    expect(document.paths['/api/v1/courses/{id}/assessments']).toBeUndefined();
+    expect(
+      document.paths['/api/v1/courses/{id}/assessments']?.get,
+    ).toBeDefined();
+    expect(
+      document.paths['/api/v1/attempts/{id}/submit']?.post?.responses,
+    ).toHaveProperty('200');
+    for (const route of gatewayRoutes.filter(
+      (entry) => entry.service === 'quiz',
+    )) {
+      expect(
+        document.paths[route.path]?.[route.method as 'get']?.security,
+      ).toEqual([{ bearerAuth: [] }]);
+    }
     expect(
       Object.keys(document.paths).some((path) =>
         path.startsWith('/api/v1/internal/'),

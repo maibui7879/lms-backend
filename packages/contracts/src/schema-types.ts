@@ -131,8 +131,11 @@ export interface SchemaTypes {
   MigrateCourseItemsRequest: Contracts.MigrateCourseItemsRequest;
   MigrationPolicy: Contracts.MigrationPolicy;
   MutationHeaders: Contracts.MutationHeaders;
+  NotificationAdministratorsData: Contracts.NotificationAdministratorsData;
   NotificationCreatedPayload: Contracts.NotificationCreatedPayload;
   NotificationQuery: Contracts.NotificationQuery;
+  NotificationRequestedEvent: Contracts.NotificationRequestedEvent;
+  NotificationType: Contracts.NotificationType;
   PageQuery: Contracts.PageQuery;
   Permission: Contracts.Permission;
   PinDiscussionRequest: Contracts.PinDiscussionRequest;

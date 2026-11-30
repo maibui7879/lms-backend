@@ -183,3 +183,13 @@ npm.cmd test -w @lms/contracts
 Các ca cần bổ sung: student không thấy answer keys; sai owner; draft/outside-window quiz; enrollment unavailable; concurrent starts không vượt maxAttempts; idempotency key replay/conflict; autosave stale revision; lựa chọn ngoài snapshot; submit trùng; boundary deadline; worker replay không chấm/phát event hai lần; policy đổi không sửa điểm lịch sử; review trước giờ đóng bị chặn; result vẫn GRADED khi Learning pending.
 
 PR cần migration, API lỗi và sample event đã qua parseContract; nêu rõ case dùng fake adapter. Chỉ làm mock dataset sau review baseline, dùng [IDs chung](../../packages/contracts/fixtures/ids.json) và kiểm tra quan hệ/version. Các test scaffold hiện chưa chứng minh các ca nghiệp vụ này.
+
+## Quiz authoring in a course revision
+
+Send optional `revisionId` in `POST /api/v1/quizzes` when the chapter/lesson belongs to an authoring revision. Omit it for the original course draft. The scope is saved with the quiz and cannot be changed using PATCH.
+
+Quiz uses Course's revision metadata and revision outline APIs to check course ownership, placement and publish/delete references. Writes require revision status `DRAFT` or `REJECTED`; reads remain available to the owner after submission/publication. Lesson quizzes and end-chapter quizzes both use the selected revision, with no fallback to the current course outline.
+
+Before starting the updated Quiz service, run `npm run migration:run -w @lms/quiz-service`. The initial migration creates all six tables, enum types and indexes on an empty PostgreSQL database. Complete existing installations are adopted without rewriting data; partial schemas stop for manual reconciliation. Bootstrap rollback deliberately requires a backup/restore procedure so an adopted database is never dropped accidentally. The subsequent revision migration adds nullable `quizzes.revision_id`; existing quizzes keep their previous behavior.
+
+Inter-service GETs retry once for network failures/timeouts or 5xx, with a 3-second timeout per attempt and 100ms backoff. Business 4xx responses are not retried; recognized domain errors keep their original status/code. Start of an active attempt restores saved answers; submit and idempotent submit replay both return HTTP 200.

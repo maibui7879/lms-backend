@@ -1,3 +1,4 @@
+import { NotificationOutboxEntity } from '../notifications/notification-outbox.entity';
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -41,10 +42,16 @@ describe('UsersService - Optimistic Locking, Session Revocation & Role Workflow'
     count: jest.Mock;
   };
 
+  const outbox = {
+    create: jest.fn((value: unknown) => value),
+    save: jest.fn(async (value: unknown) => value),
+  };
+
   const makeTransactionMock = () =>
     jest.fn(async (cb: (manager: unknown) => Promise<unknown>) =>
       cb({
         getRepository: (entity: unknown) => {
+          if (entity === NotificationOutboxEntity) return outbox;
           if (entity === UserEntity) return userRepoMock;
           if (entity === RefreshTokenEntity) return refreshTokenRepoMock;
           if (entity === UserAuditEntity) return auditRepoMock;
@@ -55,6 +62,7 @@ describe('UsersService - Optimistic Locking, Session Revocation & Role Workflow'
     );
 
   beforeEach(async () => {
+    outbox.save.mockClear();
     refreshTokenRepoMock = {
       update: jest.fn().mockResolvedValue({ affected: 2 }),
       count: jest.fn().mockResolvedValue(2),
@@ -287,6 +295,7 @@ describe('UsersService - Optimistic Locking, Session Revocation & Role Workflow'
         }),
       ).rejects.toThrow(ConflictException);
 
+      expect(outbox.save).not.toHaveBeenCalled();
       expect(refreshTokenRepoMock.update).not.toHaveBeenCalled();
     });
 
@@ -382,6 +391,16 @@ describe('UsersService - Optimistic Locking, Session Revocation & Role Workflow'
         expectedVersion: 1,
       });
 
+      expect(outbox.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({
+            payload: expect.objectContaining({
+              type: 'ROLE_CHANGED',
+              recipient: { kind: 'USER', userId: 'user-1' },
+            }),
+          }),
+        }),
+      );
       expect(updated.role).toBe('INSTRUCTOR');
       expect(updated.version).toBe(2);
       expect(refreshTokenRepoMock.update).toHaveBeenCalledWith(
@@ -434,6 +453,59 @@ describe('UsersService - Optimistic Locking, Session Revocation & Role Workflow'
     });
   });
 
+  describe('Notification workflow suppression', () => {
+    it('queues rejection once and rejects a repeated review without enqueue', async () => {
+      const request = {
+        id: 'request',
+        userId: 'student',
+        status: RoleRequestStatus.PENDING,
+      };
+      roleRequestRepoMock.findOne.mockResolvedValue(request);
+      await service.reviewRoleRequest('request', 'admin', {
+        decision: RoleRequestStatus.REJECTED,
+      });
+      expect(outbox.save).toHaveBeenCalledTimes(1);
+      expect(outbox.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({
+            payload: expect.objectContaining({
+              type: 'INSTRUCTOR_REJECTED',
+              recipient: { kind: 'USER', userId: 'student' },
+            }),
+          }),
+        }),
+      );
+      await expect(
+        service.reviewRoleRequest('request', 'admin', {
+          decision: RoleRequestStatus.REJECTED,
+        }),
+      ).rejects.toThrow();
+      expect(outbox.save).toHaveBeenCalledTimes(1);
+    });
+    it('does not queue duplicate pending applications', async () => {
+      userRepoMock.findOne.mockResolvedValue({
+        id: 'student',
+        role: 'STUDENT',
+      });
+      roleRequestRepoMock.findOne.mockResolvedValue({ id: 'existing' });
+      await expect(
+        service.createRoleRequest('student', { reason: 'apply' }),
+      ).rejects.toThrow(ConflictException);
+      expect(outbox.save).not.toHaveBeenCalled();
+    });
+    it('fails the mutation transaction if enqueue fails', async () => {
+      userRepoMock.findOne.mockResolvedValue({
+        id: 'student',
+        role: 'STUDENT',
+      });
+      roleRequestRepoMock.findOne.mockResolvedValue(null);
+      outbox.save.mockRejectedValueOnce(new Error('outbox unavailable'));
+      await expect(
+        service.createRoleRequest('student', { reason: 'apply' }),
+      ).rejects.toThrow('outbox unavailable');
+    });
+  });
+
   describe('Student -> Request -> Admin Review Instructor Upgrade Workflow', () => {
     it('creates pending role request for STUDENT and upgrades role + revokes tokens on APPROVED', async () => {
       userRepoMock.findOne.mockResolvedValueOnce({
@@ -467,6 +539,12 @@ describe('UsersService - Optimistic Locking, Session Revocation & Role Workflow'
         reviewNote: 'Approved',
       });
 
+      expect(outbox.save).toHaveBeenCalledTimes(2);
+      expect(
+        outbox.save.mock.calls.map(
+          ([row]) => (row as NotificationOutboxEntity).event.payload.type,
+        ),
+      ).toEqual(['INSTRUCTOR_REQUESTED', 'INSTRUCTOR_APPROVED']);
       expect(reviewed.status).toBe(RoleRequestStatus.APPROVED);
       expect(userRepoMock.update).toHaveBeenCalledWith(
         { id: 'student-1' },
@@ -476,6 +554,55 @@ describe('UsersService - Optimistic Locking, Session Revocation & Role Workflow'
         expect.objectContaining({ userId: 'student-1' }),
         expect.objectContaining({ revokedAt: expect.any(Date) }),
       );
+    });
+  });
+});
+
+describe('Notification no-op and administrator lookup', () => {
+  it('does not mutate or enqueue a direct role no-op', async () => {
+    const user = {
+      id: 'user',
+      role: 'STUDENT',
+      version: 1,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const repo = {
+      findOne: jest.fn(async () => user),
+      update: jest.fn(),
+      manager: {
+        transaction: async (fn: (m: unknown) => unknown) =>
+          fn({ getRepository: () => repo }),
+      },
+    };
+    const service = new UsersService(
+      repo as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    await service.adminUpdateUserRole('admin', 'user', {
+      role: 'STUDENT',
+      expectedVersion: 1,
+      reason: 'same',
+    });
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+  it('selects only active administrator IDs', async () => {
+    const repo = { find: jest.fn(async () => [{ id: 'admin' }]) };
+    const service = new UsersService(
+      repo as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    expect(await service.getNotificationAdministrators()).toEqual({
+      userIds: ['admin'],
+    });
+    expect(repo.find).toHaveBeenCalledWith({
+      select: { id: true },
+      where: { role: 'ADMIN', status: 'ACTIVE' },
+      order: { id: 'ASC' },
     });
   });
 });

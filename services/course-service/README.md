@@ -23,6 +23,7 @@ Các migration hiện tại là bản nâng cấp schema cũ, không phải migr
 - `MOCK_AUTH=true` chỉ dành development/test. Khi tắt mock, Course xác minh JWT RS256 với `JWT_PUBLIC_KEY`, issuer `identity-service`, rồi gọi Identity qua `IDENTITY_URL` để kiểm tra trạng thái/role hiện tại. Mỗi request tạo service JWT mới, thời hạn 240 giây, từ `IDENTITY_INTERNAL_JWT_PRIVATE_KEY`, với issuer `lms-internal`, subject `course-service`, audience `identity-service` và scope `getUserAccess`. Không dùng `IDENTITY_SERVICE_TOKEN` cố định nữa. Thiếu cấu hình hoặc Identity không truy cập được thì trả 503, không tự chấp nhận người dùng.
 
   Cấu hình tích hợp thật: đặt `MOCK_AUTH=false`; đưa public key đăng nhập của Identity vào `JWT_PUBLIC_KEY` của Course; đặt `IDENTITY_URL` trỏ tới Identity. Cấp riêng cặp khóa RSA nội bộ: private key qua secret `IDENTITY_INTERNAL_JWT_PRIVATE_KEY` ở Course, public key tương ứng qua `INTERNAL_JWT_PUBLIC_KEY` ở Identity. Không dùng lại private key đăng nhập của Identity, không commit khóa vào Git. Cặp khóa nội bộ phải do deployment quản lý và chỉ cấp cho caller được tin cậy; đây không phải API cấp token login. Cấu hình này không thay thế cơ chế inbound `COURSE_SERVICE_TOKEN`/`INTERNAL_JWT_PUBLIC_KEY` của Course. Sau khi Admin duyệt Instructor, người dùng cần login/refresh lấy token có role mới; Course vẫn kiểm tra owner/enrollment tại service nghiệp vụ.
+
 - Internal development/test dùng `COURSE_SERVICE_TOKEN`. Staging/production dùng `INTERNAL_JWT_PUBLIC_KEY`, JWT issuer `lms-internal`, audience `course-service`, subject là service được phép, scope theo operationId và TTL không quá 5 phút.
 - Enrollment create/cancel ghi outbox cùng transaction. `RABBITMQ_URL` bật publisher confirm trên exchange `lms.events`; sự cố broker giữ nguyên event để retry, cùng eventId.
 - Revision CRITICAL với `MIGRATE_AFFECTED_ITEMS` tạo job bền vững cho item thêm/sửa. Dispatcher gọi Learning bằng `LEARNING_URL` và `LEARNING_SERVICE_TOKEN`, giữ nguyên payload/revisionId khi retry. Thiếu cấu hình thì job chưa được gửi. Không tự reset toàn bộ khóa hay đổi contentVersion enrollment.
@@ -271,6 +272,7 @@ PR bàn giao cho Quiz/Learning phải nêu provider routes đã chạy, policy s
 Course IN_REVIEW bị khóa chỉnh sửa. Instructor phải chờ Admin REJECT để sửa lại. Course PUBLISHED chỉ được thay đổi qua CourseRevision; enrollment cũ tiếp tục dùng contentVersion đã pin.
 
 Revision NORMAL chỉ áp dụng cho learner mới. Revision CRITICAL có thể tạo patch notice và gọi Learning migration theo item. Item không thay đổi giữ COMPLETED; item bị ảnh hưởng có thể thành OUTDATED hoặc RESET. Không tự động reset toàn bộ course và không xóa attempt quiz cũ.
+
 ## Chạy Course bằng Compose từ root repository
 
 Compose chung tại [docker-compose.yml](../../docker-compose.yml), Dockerfile riêng tại [Dockerfile](./Dockerfile). Hiện Compose chỉ khai báo Course; chưa container hóa Identity, Learning, Quiz, Gateway hay DB. PostgreSQL/Supabase tiếp tục dùng `DATABASE_URL` trong env Course, không tạo container DB và không tự chạy migration trên DB ngoài.
@@ -317,3 +319,11 @@ Container luôn dùng `MOCK_AUTH=false`, `DB_SYNC=false`, `NODE_ENV=production`.
 - `GET /health/live`: process liveness, no authentication or dependency checks.
 - `GET /health`: readiness; queries the `courses` table and returns HTTP 503 if the database/table is unavailable. Course broker delivery is not checked by this endpoint.
 - Both endpoints are direct service URLs (default port 3002), not Gateway business routes. Compose uses `/health` for container readiness.
+
+## Nhiều danh mục cho khóa học
+
+- POST/PATCH course nhận `category: ["Lập trình", "Thiết kế"]`. Danh sách tối đa 50 mục, mỗi mục 1–100 ký tự và không chỉ gồm khoảng trắng.
+- Backend trim tên và bỏ mục trùng sau khi trim. Gửi `[]` để xóa danh mục; bỏ field khi PATCH để giữ nguyên.
+- Chuỗi cũ vẫn được nhận để tương thích. CourseData luôn trả category dạng mảng khi field tồn tại, kể cả dữ liệu JSONB cũ; không cần sửa trực tiếp database.
+- GET courses và instructor/courses giữ query `?category=Lập trình`: khớp một phần tử của danh sách hoặc chuỗi lưu theo định dạng cũ. Các bộ lọc tag/level/language kết hợp bằng AND; không lọc kiểu substring.
+- Chưa bổ sung registry, API liệt kê hoặc tạo danh mục độc lập. Mỗi course vẫn lưu tên danh mục trong metadata JSONB.

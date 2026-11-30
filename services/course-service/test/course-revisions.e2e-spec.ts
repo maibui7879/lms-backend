@@ -237,7 +237,12 @@ describe('Course review endpoints (HTTP with repository test doubles)', () => {
 
     expect(result.body.data).toMatchObject({ status: 'IN_REVIEW', version: 2 });
     expect(courseRepository.update).toHaveBeenCalledWith(
-      { id: courseId, instructorId: instructor.id, version: 1 },
+      {
+        id: courseId,
+        instructorId: instructor.id,
+        version: 1,
+        status: 'DRAFT',
+      },
       { status: 'IN_REVIEW', version: 2 },
     );
   });
@@ -269,6 +274,11 @@ describe('Course review endpoints (HTTP with repository test doubles)', () => {
       rejectionReason: null,
     });
     parseContract('CourseReviewData', result.body.data);
+    expect(transactionManager.update).toHaveBeenCalledWith(
+      LearningItem,
+      { courseId, revisionId: expect.objectContaining({ _type: 'isNull' }) },
+      { contentVersion: 2 },
+    );
     expect(transactionManager.save).toHaveBeenCalledWith(
       EnrollmentOutboxEvent,
       expect.objectContaining({

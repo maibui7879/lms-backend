@@ -23,6 +23,7 @@ describe('Discussions HTTP with persistence doubles', () => {
       if (entity === Course)
         return {
           id: courseId,
+          title: 'Course discussions',
           instructorId: getMockUser('instructorA').id,
           contentVersion: 1,
           initialPublishedContentVersion: 1,

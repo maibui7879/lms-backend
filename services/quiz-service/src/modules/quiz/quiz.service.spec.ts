@@ -92,6 +92,19 @@ describe('QuizService.create', () => {
     expect(repositorySave).not.toHaveBeenCalled();
   });
 
+  it('persists and returns the immutable authoring revision', async () => {
+    const revisionId = '66666666-6666-4666-8666-666666666666';
+    const result = await service.create(
+      { ...request, revisionId },
+      instructor,
+      context,
+    );
+    expect(repositoryCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ revisionId }),
+    );
+    expect(result.revisionId).toBe(revisionId);
+  });
+
   it('does not persist if Course cannot verify ownership or placement', async () => {
     requireQuizPlacement.mockRejectedValue(new Error('Course unavailable'));
 

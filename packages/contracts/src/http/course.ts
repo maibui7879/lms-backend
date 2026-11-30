@@ -12,7 +12,8 @@ export type CourseLevel =
 /** Thông tin bổ sung tùy chọn để tương thích với khóa học đã tồn tại. */
 export interface CourseMetadata {
   subtitle?: string;
-  category?: string;
+  /** Multiple categories. Legacy string input remains accepted; responses normalize to arrays. */
+  category?: string[] | string;
   tags?: string[];
   level?: CourseLevel;
   /** Mã ngôn ngữ BCP 47, ví dụ vi hoặc en-US. */
@@ -24,6 +25,7 @@ export interface CourseMetadata {
   descriptionFormat?: 'PLAIN_TEXT' | 'HTML';
 }
 export interface CourseData extends CourseMetadata {
+  category?: string[];
   id: Uuid;
   instructorId: Uuid;
   title: string;

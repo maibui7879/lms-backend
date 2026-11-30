@@ -18,6 +18,8 @@ export type QuizPlacement =
   | { placement: 'LESSON'; lessonId: Uuid }
   | { placement: 'SECTION_END'; lessonId: null };
 export interface CreateQuizRequestBase {
+  /** Authoring revision containing chapter/lesson. Omit for the original course draft. Immutable after creation. */
+  revisionId?: Uuid;
   courseId: Uuid;
   chapterId: Uuid;
   title: string;

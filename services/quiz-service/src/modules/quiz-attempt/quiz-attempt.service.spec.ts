@@ -3,6 +3,7 @@ import { IdempotencyKey } from '../../infrastructure/idempotency/idempotency-key
 import { QuizQuestion } from '../quiz-question/entities/quiz-question.entity';
 import { Quiz } from '../quiz/entities/quiz.entity';
 import { QuizAttempt } from './entities/quiz-attempt.entity';
+import { AttemptAnswer } from './entities/attempt-answer.entity';
 import { QuizAttemptService } from './quiz-attempt.service';
 
 const id = '55555555-5555-4555-8555-555555555555';
@@ -72,6 +73,7 @@ function fixture() {
     save: saveAttempt,
   };
   const questions = { find: jest.fn().mockResolvedValue([question]) };
+  const findAnswers = jest.fn().mockResolvedValue([]);
   const manager = {
     getRepository: (entity: unknown) =>
       entity === Quiz
@@ -82,7 +84,9 @@ function fixture() {
             ? attempts
             : entity === QuizQuestion
               ? questions
-              : undefined,
+              : entity === AttemptAnswer
+                ? { findBy: findAnswers }
+                : undefined,
     transaction: async (run: (manager: unknown) => Promise<unknown>) =>
       run(manager),
   };
@@ -109,10 +113,44 @@ function fixture() {
     saveKey,
     course,
     learning,
+    findAnswers,
   };
 }
 
 describe('startAttempt', () => {
+  it('restores persisted selections when a new key resumes an active attempt', async () => {
+    const f = fixture();
+    const first = await f.service.start(
+      id,
+      {},
+      'original-start',
+      user,
+      context,
+    );
+    const attempt = f.saveAttempt.mock.calls[0][0];
+    f.findActive.mockResolvedValue({
+      ...attempt,
+      id: first.data.attemptId,
+      revision: 1,
+    });
+    f.findAnswers.mockResolvedValue([
+      { questionId: question.id, selectedChoiceIds: [question.choices[0].id] },
+    ]);
+    const resumed = await f.service.start(
+      id,
+      {},
+      'new-start-key',
+      user,
+      context,
+    );
+    expect(resumed.data.attemptId).toBe(first.data.attemptId);
+    expect(resumed.data.answers).toEqual([
+      { questionId: question.id, selectedChoiceIds: [question.choices[0].id] },
+    ]);
+    expect(resumed.data.revision).toBe(1);
+    expect(f.saveAttempt).toHaveBeenCalledTimes(1);
+    expect(resumed.data.questions[0]).not.toHaveProperty('correctChoiceIds');
+  });
   it('saves a fixed question/policy copy and returns no answer key', async () => {
     const f = fixture();
     const response = await f.service.start(id, {}, 'start-1', user, context);

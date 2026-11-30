@@ -53,9 +53,7 @@ describe('QuizController create endpoint', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [QuizAuthModule],
       controllers: [QuizController],
-      providers: [
-        { provide: QuizService, useValue: { create } },
-      ],
+      providers: [{ provide: QuizService, useValue: { create } }],
     }).compile();
 
     app = moduleRef.createNestApplication();

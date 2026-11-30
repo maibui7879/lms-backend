@@ -21,7 +21,7 @@ jest.mock(
 const user = getMockUser('instructorA');
 const metadata: CourseMetadata = {
   subtitle: 'Subtitle',
-  category: 'Development',
+  category: ['Development'],
   tags: ['typescript'],
   level: 'BEGINNER',
   language: 'en-US',
@@ -174,16 +174,31 @@ it.each([false, true])(
       const filter = branch.metadata as FindOperator<CourseMetadata>;
       expect(filter.type).toBe('raw');
       expect(filter.getSql!('course.metadata')).toBe(
-        'course.metadata @> CAST(:courseMetadata AS jsonb)',
+        '(course.metadata @> CAST(:courseMetadata AS jsonb)) AND (course.metadata @> CAST(:courseCategoryList AS jsonb) OR course.metadata @> CAST(:courseCategoryLegacy AS jsonb))',
       );
       expect(
         JSON.parse(filter.objectLiteralParameters!.courseMetadata as string),
       ).toEqual({
-        category: "Dev'ops",
         tags: ['typescript'],
         level: 'BEGINNER',
         language: 'en-US',
       });
+      expect(
+        JSON.parse(
+          filter.objectLiteralParameters!.courseCategoryList as string,
+        ),
+      ).toEqual({ category: ["Dev'ops"] });
+      expect(
+        JSON.parse(
+          filter.objectLiteralParameters!.courseCategoryLegacy as string,
+        ),
+      ).toEqual({ category: "Dev'ops" });
     }
   },
 );
+
+it('normalizes a legacy category string without changing the persisted row', () => {
+  const legacy = row({ metadata: { category: 'Development' } });
+  expect(courseData(legacy).category).toEqual(['Development']);
+  expect(legacy.metadata.category).toBe('Development');
+});

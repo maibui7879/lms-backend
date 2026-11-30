@@ -1,3 +1,4 @@
+import { enqueueNotification } from '../../notifications/enqueue-notification';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { PageQuery } from '@lms/contracts';
@@ -123,6 +124,15 @@ export class CertificatesRepository {
           revocationReason: reason,
         };
         await certificates.update(id, revocation);
+        await enqueueNotification(manager, {
+          recipient: { kind: 'USER', userId: certificate.userId },
+          type: 'CERTIFICATE_REVOKED',
+          courseId: certificate.courseId,
+          revisionId: null,
+          resourceId: certificate.id,
+          title: 'Certificate revoked',
+          message: 'Your course certificate has been revoked.',
+        });
         return Object.assign(certificate, revocation);
       }),
     );
@@ -241,6 +251,15 @@ export class CertificatesRepository {
     }
     await certificates.insert(certificate);
     await manager.getRepository(CertificateDocument).insert(document);
+    await enqueueNotification(manager, {
+      recipient: { kind: 'USER', userId: certificate.userId },
+      type: 'CERTIFICATE_ISSUED',
+      courseId: certificate.courseId,
+      revisionId: null,
+      resourceId: certificate.id,
+      title: 'Certificate issued',
+      message: 'Your course certificate is ready.',
+    });
     return certificate;
   }
 }

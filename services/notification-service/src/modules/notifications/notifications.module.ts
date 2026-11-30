@@ -8,6 +8,7 @@ import { NotificationsService } from './services/notifications.service';
 import { NotificationEventsConsumer } from './consumers/notification-events.consumer';
 import { NotificationInboxService } from './services/notification-inbox.service';
 import { NotificationDispatcherService } from './services/notification-dispatcher.service';
+import { NotificationRecipientsService } from './services/notification-recipients.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Notification])],
@@ -19,6 +20,7 @@ import { NotificationDispatcherService } from './services/notification-dispatche
     NotificationDispatcherService,
     NotificationEventsConsumer,
     NotificationInboxService,
+    NotificationRecipientsService,
   ],
   exports: [NotificationEventsConsumer],
 })

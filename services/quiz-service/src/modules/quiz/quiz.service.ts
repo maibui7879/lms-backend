@@ -50,6 +50,7 @@ export class QuizService {
     const data = parseContract('QuizData', {
       id: quiz.id,
       courseId: quiz.courseId,
+      ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
       chapterId: quiz.chapterId,
       lessonId: quiz.lessonId,
       placement: quiz.placement,
@@ -116,6 +117,7 @@ export class QuizService {
     await this.course.requireQuizPlacement(
       {
         courseId: quiz.courseId,
+        ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
         chapterId: quiz.chapterId,
         lessonId: quiz.lessonId,
         placement: quiz.placement,
@@ -151,6 +153,7 @@ export class QuizService {
       {
         ...({
           courseId: quiz.courseId,
+          ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
           chapterId: quiz.chapterId,
           lessonId: quiz.lessonId,
           placement: quiz.placement,
@@ -224,6 +227,7 @@ export class QuizService {
     return parseContract('QuizData', {
       id: published.id,
       courseId: published.courseId,
+      ...(published.revisionId ? { revisionId: published.revisionId } : {}),
       chapterId: published.chapterId,
       lessonId: published.lessonId,
       placement: published.placement,
@@ -300,6 +304,7 @@ export class QuizService {
     return parseContract('QuizData', {
       id: archived.id,
       courseId: archived.courseId,
+      ...(archived.revisionId ? { revisionId: archived.revisionId } : {}),
       chapterId: archived.chapterId,
       lessonId: archived.lessonId,
       placement: archived.placement,
@@ -340,6 +345,7 @@ export class QuizService {
     await this.course.requireQuizPlacement(
       {
         courseId: quiz.courseId,
+        ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
         chapterId: quiz.chapterId,
         lessonId: quiz.lessonId,
         placement: quiz.placement,
@@ -360,7 +366,14 @@ export class QuizService {
         message: 'Quiz version has changed',
         details: {},
       });
-    if (await this.course.hasQuizReference(id, quiz.courseId, context))
+    if (
+      await this.course.hasQuizReference(
+        id,
+        quiz.courseId,
+        context,
+        quiz.revisionId,
+      )
+    )
       throw new ConflictException({
         code: 'CONTENT_NOT_EMPTY',
         message: 'Quiz is still referenced by Course',
@@ -429,6 +442,7 @@ export class QuizService {
     return parseContract('QuizData', {
       id: quiz.id,
       courseId: quiz.courseId,
+      ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
       chapterId: quiz.chapterId,
       lessonId: quiz.lessonId,
       title: quiz.title,
@@ -471,6 +485,7 @@ export class QuizService {
     await this.course.requireQuizPlacement(
       {
         courseId: quiz.courseId,
+        ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
         chapterId: quiz.chapterId,
         lessonId: quiz.lessonId,
         placement: quiz.placement,
@@ -497,6 +512,7 @@ export class QuizService {
     const policy = change.policy ?? quiz.policy;
     parseContract('CreateQuizRequest', {
       courseId: quiz.courseId,
+      ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
       chapterId: quiz.chapterId,
       lessonId: quiz.lessonId,
       placement: quiz.placement,
@@ -530,6 +546,7 @@ export class QuizService {
     return parseContract('QuizData', {
       id: updated.id,
       courseId: quiz.courseId,
+      ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
       chapterId: quiz.chapterId,
       lessonId: quiz.lessonId,
       placement: quiz.placement,

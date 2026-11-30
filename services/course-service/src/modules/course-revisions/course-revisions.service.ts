@@ -31,6 +31,7 @@ import { Lesson } from '../lessons/entities/lesson.entity';
 import { LearningItem } from '../learning-items/entities/learning-item.entity';
 import { DataSource, In, IsNull } from 'typeorm';
 import { CompletionPolicy } from '../completion-policy/entities/completion-policy.entity';
+import { persistNotificationRequested } from '../notifications/persist-notification-requested';
 import { persistReviewNotification } from '../notifications/persist-review-notification';
 import { recordRevisionPublication } from '../revision-metadata/record-revision-publication';
 
@@ -305,16 +306,31 @@ export class CourseRevisionsService {
       throw this.invalidTransition(
         'Only draft or rejected revisions can be submitted',
       );
-    const result = await this.revisions.update(
-      { id, version: dto.expectedVersion, status: revision.status },
-      {
-        status: 'IN_REVIEW',
-        submittedAt: new Date(),
-        version: dto.expectedVersion + 1,
-      },
-    );
-    if (!result.affected)
-      throw this.versionConflict(dto.expectedVersion, dto.expectedVersion + 1);
+    await this.dataSource.transaction(async (manager) => {
+      const result = await manager.update(
+        CourseRevision,
+        { id, version: dto.expectedVersion, status: revision.status },
+        {
+          status: 'IN_REVIEW',
+          submittedAt: new Date(),
+          version: dto.expectedVersion + 1,
+        },
+      );
+      if (!result.affected)
+        throw this.versionConflict(
+          dto.expectedVersion,
+          dto.expectedVersion + 1,
+        );
+      await persistNotificationRequested(manager, {
+        recipient: { kind: 'ADMINS' },
+        type: 'REVISION_SUBMITTED',
+        courseId: course.id,
+        revisionId: id,
+        resourceId: id,
+        title: 'Course revision submitted',
+        message: course.title,
+      });
+    });
     return revisionData(await this.revisions.findOneByOrFail({ id }));
   }
 
@@ -468,12 +484,29 @@ export class CourseRevisionsService {
       );
 
     const nextVersion = course.version + 1;
-    const result = await this.courses.update(
-      { id, instructorId: user.id, version: dto.expectedVersion },
-      { status: 'IN_REVIEW', version: nextVersion },
-    );
-    if (!result.affected)
-      throw this.versionConflict(dto.expectedVersion, nextVersion);
+    await this.dataSource.transaction(async (manager) => {
+      const result = await manager.update(
+        Course,
+        {
+          id,
+          instructorId: user.id,
+          version: dto.expectedVersion,
+          status: course.status,
+        },
+        { status: 'IN_REVIEW', version: nextVersion },
+      );
+      if (!result.affected)
+        throw this.versionConflict(dto.expectedVersion, nextVersion);
+      await persistNotificationRequested(manager, {
+        recipient: { kind: 'ADMINS' },
+        type: 'COURSE_SUBMITTED',
+        courseId: id,
+        revisionId: null,
+        resourceId: id,
+        title: 'Course submitted',
+        message: course.title,
+      });
+    });
     return courseData(await this.courses.findOneByOrFail({ id }));
   }
 
@@ -520,6 +553,16 @@ export class CourseRevisionsService {
       );
       if (!result.affected)
         throw this.versionConflict(dto.expectedVersion, nextVersion);
+      if (status === 'PUBLISHED') {
+        // Draft writes increment the course version independently of unchanged
+        // items. Freeze every original item to the approved snapshot together
+        // with publication, without touching historical/revision content.
+        await manager.update(
+          LearningItem,
+          { courseId: id, revisionId: IsNull() },
+          { contentVersion: course.contentVersion },
+        );
+      }
       const review = await manager.save(
         CourseReview,
         manager.create(CourseReview, {

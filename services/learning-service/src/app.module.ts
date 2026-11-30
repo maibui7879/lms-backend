@@ -1,3 +1,4 @@
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
@@ -17,6 +18,7 @@ import { InstructorReportsModule } from './modules/instructor-reports/instructor
       envFilePath: learningEnvironmentFile,
       ignoreEnvFile: process.env.NODE_ENV === 'test',
     }),
+    NotificationsModule,
     ProgressModule,
     ProgressSyncModule,
     MasteryModule,

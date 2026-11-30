@@ -1,5 +1,41 @@
 # Notification service
 
+## Integrated events
+
+The existing inbox and Socket.IO API also supports:
+
+- Identity: instructor request submitted (active administrators), approved/rejected,
+  and direct role changes (affected user).
+- Course: course/revision submitted (active administrators), discussion roots
+  (instructor) and replies (root author), excluding the actor themselves.
+- Learning: course completion and certificate issuance/revocation (learner).
+- Quiz: graded attempts, using the existing `quiz.attempt.graded.v2` event; no
+  additional result event or answer-key content is emitted.
+
+Generic events use `notification.requested.v1`, with producer/audience validation.
+User-directed events deduplicate by event ID and recipient; admin fan-out uses the
+same per-recipient key so a partial delivery can be replayed safely. Notification
+resolves active admin IDs through Identity's scoped internal endpoint. Failures
+retry rather than silently dropping the audience. This endpoint stays private at
+the Gateway. Broker publishing permissions must remain limited to trusted services.
+
+Run the new `GeneralNotifications1796100000000` migration before enabling these
+consumers. `courseId` is now nullable for account notifications; optional
+`resourceId` identifies the related application, discussion, attempt or certificate.
+Clients should choose navigation by `type` and context rather than assuming every
+notification links to a course. Legacy course notifications remain valid.
+
+Identity and Learning have their own transactional outbox migrations. All producers
+and Notification must use the same broker virtual host. SMTP/OTP stays in Identity.
+
+For legacy Quiz databases, also apply `AddSentOutboxStatus1796101000000` and
+`ReconcileOutboxPublishedConstraint1796101000001`. They preserve old `PUBLISHED`
+records while allowing the publisher's `SENT` status with a publication timestamp.
+Without both fixes, PostgreSQL can roll back the batch after broker confirmation,
+repeating its first event and starving later events. No outbox rows are deleted.
+
+## Existing course notifications
+
 Supports Course/revision review decisions and successful enrollments. Enrollment
 events use course.enrollment.created.v2 and notify the student, deduplicated by
 enrollmentId. Course optionally supplies courseTitle without changing the snapshot

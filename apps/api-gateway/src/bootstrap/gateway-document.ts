@@ -14,7 +14,7 @@ export function buildGatewayDocument(contract: OpenAPIObject): OpenAPIObject {
   document.paths = {};
   document.info.title = 'LMS API Gateway';
   document.info.description =
-    'Các API public đang được triển khai trong controller của Identity, Course, Learning và Notification. Không công bố API Quiz dự kiến hoặc API internal. Endpoint chưa đồng bộ contract vẫn được định tuyến; schema chưa có sẽ không được tự suy đoán.';
+    'Các API public đang được triển khai trong controller của Identity, Course, Quiz, Learning và Notification. Không công bố API dự kiến hoặc API internal. Endpoint chưa đồng bộ contract vẫn được định tuyến; schema chưa có sẽ không được tự suy đoán.';
 
   for (const route of gatewayRoutes) {
     const matchedPath = Object.keys(contract.paths).find(

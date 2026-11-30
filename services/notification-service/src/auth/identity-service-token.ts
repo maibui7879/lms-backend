@@ -2,7 +2,9 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { createPrivateKey, randomUUID, sign } from 'node:crypto';
 
 /** Fresh, narrowly scoped service token for each Identity access check. */
-export function createIdentityServiceToken(): string {
+export function createIdentityServiceToken(
+  scope: 'getUserAccess' | 'getNotificationAdministrators' = 'getUserAccess',
+): string {
   const pem = process.env.IDENTITY_INTERNAL_JWT_PRIVATE_KEY?.replace(
     /\\n/g,
     '\n',
@@ -23,7 +25,7 @@ export function createIdentityServiceToken(): string {
         iss: 'lms-internal',
         sub: 'notification-service',
         aud: 'identity-service',
-        scope: 'getUserAccess',
+        scope,
         iat: now,
         exp: now + 240,
         jti: randomUUID(),

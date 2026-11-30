@@ -62,6 +62,7 @@ export class QuizQuestionService {
     await this.course.requireQuizPlacement(
       {
         courseId: quiz.courseId,
+        ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
         chapterId: quiz.chapterId,
         lessonId: quiz.lessonId,
         placement: quiz.placement,
@@ -69,6 +70,7 @@ export class QuizQuestionService {
         policy: quiz.policy,
       } as CreateQuizRequest,
       context,
+      false,
     );
 
     const page = query.page ?? 1;
@@ -134,6 +136,7 @@ export class QuizQuestionService {
     await this.course.requireQuizPlacement(
       {
         courseId: quiz.courseId,
+        ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
         chapterId: quiz.chapterId,
         lessonId: quiz.lessonId,
         placement: quiz.placement,
@@ -215,6 +218,7 @@ export class QuizQuestionService {
     await this.course.requireQuizPlacement(
       {
         courseId: quiz.courseId,
+        ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
         chapterId: quiz.chapterId,
         lessonId: quiz.lessonId,
         placement: quiz.placement,
@@ -327,6 +331,7 @@ export class QuizQuestionService {
     await this.course.requireQuizPlacement(
       {
         courseId: quiz.courseId,
+        ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
         chapterId: quiz.chapterId,
         lessonId: quiz.lessonId,
         placement: quiz.placement,

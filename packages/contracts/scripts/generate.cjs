@@ -220,12 +220,21 @@ for (const name of [
   'UpdateCourseRequest',
 ]) {
   const properties = definitions[name].properties;
-  for (const field of ['subtitle', 'category', 'language']) {
+  for (const field of ['subtitle', 'language']) {
     Object.assign(properties[field], {
       minLength: 1,
       maxLength: field === 'subtitle' ? 300 : 100,
       pattern: '\\S',
     });
+  }
+  for (const category of properties.category.anyOf ?? [properties.category]) {
+    const textRules = { minLength: 1, maxLength: 100, pattern: '\\S' };
+    if (category.type === 'array') {
+      Object.assign(category, { maxItems: 50, uniqueItems: true });
+      Object.assign(category.items, textRules);
+    } else if (category.type === 'string') {
+      Object.assign(category, textRules);
+    }
   }
   for (const field of [
     'tags',
