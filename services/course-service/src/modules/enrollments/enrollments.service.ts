@@ -39,10 +39,13 @@ export class EnrollmentsService {
     try {
       return await this.enrollments.manager.transaction(async (manager) => {
         const enrollments = manager.getRepository(Enrollment);
-        const course = await manager
-          .getRepository(Course)
-          .findOneBy({ id: courseId });
+        const course = await manager.getRepository(Course).findOne({
+          where: { id: courseId },
+          lock: { mode: 'pessimistic_read' },
+        });
         if (!course) throw new NotFoundException('Course not found');
+        if (course.moderationStatus === 'SUSPENDED')
+          throw new ConflictException('Course is suspended');
         if (course.status !== 'PUBLISHED')
           throw new ConflictException({
             code: 'COURSE_NOT_PUBLISHED',

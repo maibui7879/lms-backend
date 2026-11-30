@@ -66,6 +66,47 @@ it('maps non-course notifications and preserves resource links', () => {
   });
 });
 
+it.each(['COURSE_SUSPENDED', 'COURSE_UNSUSPENDED'] as const)(
+  'delivers %s with the moderation reason to the course owner',
+  (type) => {
+    expect(
+      createNotification({
+        ...event,
+        producer: 'course-service',
+        payload: {
+          ...event.payload,
+          type,
+          courseId: other,
+          message: 'Reason: content violates the course policy.',
+        },
+      }),
+    ).toMatchObject({
+      type,
+      courseId: other,
+      recipientId: id,
+      message: 'Reason: content violates the course policy.',
+    });
+  },
+);
+
+it.each([{ courseId: null }, { recipient: { kind: 'ADMINS' } }])(
+  'rejects invalid course suspension notification context',
+  (override) => {
+    expect(() =>
+      createNotification({
+        ...event,
+        producer: 'course-service',
+        payload: {
+          ...event.payload,
+          type: 'COURSE_SUSPENDED',
+          courseId: other,
+          ...override,
+        },
+      }),
+    ).toThrow(ContractValidationError);
+  },
+);
+
 it.each([
   { ...event, producer: 'learning-service' },
   { ...event, payload: { ...event.payload, recipient: { kind: 'ADMINS' } } },

@@ -12,6 +12,39 @@ describe('Gateway documentation mirrors implemented routes', () => {
     ),
   ) as OpenAPIObject;
 
+  it('publishes course moderation validation and separates learner ratings from approval reviews', () => {
+    const document = buildGatewayDocument(contract);
+    const operation =
+      document.paths['/api/v1/admin/courses/{id}/suspend']!.post!;
+    expect(operation.security).toEqual([{ bearerAuth: [] }]);
+    expect(operation.requestBody).toMatchObject({
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/ModerateCourseRequest' },
+        },
+      },
+    });
+    expect(document.components!.schemas!.ModerateCourseRequest).toMatchObject({
+      additionalProperties: false,
+      required: expect.arrayContaining(['reason', 'expectedVersion']),
+      properties: {
+        reason: { minLength: 1, maxLength: 2000, pattern: '\\S' },
+        expectedVersion: {
+          type: 'integer',
+          minimum: 1,
+          maximum: Number.MAX_SAFE_INTEGER,
+        },
+      },
+    });
+    expect(
+      document.paths['/api/v1/courses/{id}/learner-reviews']!.get!.security,
+    ).toEqual([]);
+    expect(
+      document.paths['/api/v1/courses/{id}/learner-reviews/me']!.get!.security,
+    ).toEqual([{ bearerAuth: [] }]);
+    expect(document.components!.schemas!.CourseRatingReviewData).toBeDefined();
+  });
+
   it('documents every mapped operation and no planned or internal operation', () => {
     const document = buildGatewayDocument(contract);
     const operations = Object.values(document.paths).reduce(

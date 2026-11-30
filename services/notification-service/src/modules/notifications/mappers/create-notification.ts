@@ -39,6 +39,8 @@ export function createNotification(
         'REVISION_SUBMITTED',
         'DISCUSSION_CREATED',
         'DISCUSSION_REPLIED',
+        'COURSE_SUSPENDED',
+        'COURSE_UNSUSPENDED',
       ],
       'learning-service': [
         'COURSE_COMPLETED',

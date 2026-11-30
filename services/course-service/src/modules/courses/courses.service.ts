@@ -46,6 +46,7 @@ export function courseData(saved: Course): CourseData {
     description: saved.description,
     thumbnailUrl: saved.thumbnailUrl,
     status: saved.status,
+    moderationStatus: saved.moderationStatus ?? 'ACTIVE',
     version: saved.version,
     contentVersion: saved.contentVersion,
     createdAt: saved.createdAt.toISOString(),
@@ -191,6 +192,7 @@ export class CoursesService {
       metadata: courseMetadata(dto),
       thumbnailUrl: dto.thumbnailUrl ?? null,
       status: 'DRAFT',
+      moderationStatus: 'ACTIVE',
       version: 1,
       contentVersion: 1,
     });
@@ -223,6 +225,7 @@ export class CoursesService {
       : [{ status: 'PUBLISHED' as const }];
     const filtered = where.map((item) => ({
       ...item,
+      moderationStatus: 'ACTIVE' as const,
       ...courseMetadataFilter(query),
       ...(query.instructorId ? { instructorId: query.instructorId } : {}),
     }));
@@ -320,6 +323,7 @@ export class CoursesService {
     const course = await this.repository.findOneBy({
       id,
       status: 'PUBLISHED',
+      moderationStatus: 'ACTIVE',
     });
     if (!course) throw new NotFoundException('Course not found');
     return courseData(course);

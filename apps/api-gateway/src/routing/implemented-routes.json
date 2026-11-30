@@ -40,6 +40,14 @@
   },
   {
     "service": "course",
+    "method": "get",
+    "path": "/api/v1/admin/courses/{id}",
+    "access": "ADMIN",
+    "operationId": "course_ModerationController_detail",
+    "success": 200
+  },
+  {
+    "service": "course",
     "method": "post",
     "path": "/api/v1/admin/courses/{id}/review",
     "access": "ADMIN",
@@ -51,6 +59,24 @@
         {}
       ]
     }
+  },
+  {
+    "service": "course",
+    "method": "post",
+    "path": "/api/v1/admin/courses/{id}/suspend",
+    "access": "ADMIN",
+    "operationId": "course_ModerationController_suspend",
+    "success": 201,
+    "bodySchema": {}
+  },
+  {
+    "service": "course",
+    "method": "post",
+    "path": "/api/v1/admin/courses/{id}/unsuspend",
+    "access": "ADMIN",
+    "operationId": "course_ModerationController_unsuspend",
+    "success": 201,
+    "bodySchema": {}
   },
   {
     "service": "course",
@@ -1048,6 +1074,48 @@
   {
     "service": "course",
     "method": "get",
+    "path": "/api/v1/courses/{id}/learner-reviews",
+    "access": "PUBLIC",
+    "operationId": "course_ModerationController_reviews",
+    "success": 200
+  },
+  {
+    "service": "course",
+    "method": "post",
+    "path": "/api/v1/courses/{id}/learner-reviews",
+    "access": "AUTHENTICATED",
+    "operationId": "course_ModerationController_create",
+    "success": 201,
+    "bodySchema": {}
+  },
+  {
+    "service": "course",
+    "method": "delete",
+    "path": "/api/v1/courses/{id}/learner-reviews/me",
+    "access": "AUTHENTICATED",
+    "operationId": "course_ModerationController_remove",
+    "success": 204
+  },
+  {
+    "service": "course",
+    "method": "get",
+    "path": "/api/v1/courses/{id}/learner-reviews/me",
+    "access": "AUTHENTICATED",
+    "operationId": "course_ModerationController_mine",
+    "success": 200
+  },
+  {
+    "service": "course",
+    "method": "patch",
+    "path": "/api/v1/courses/{id}/learner-reviews/me",
+    "access": "AUTHENTICATED",
+    "operationId": "course_ModerationController_update",
+    "success": 200,
+    "bodySchema": {}
+  },
+  {
+    "service": "course",
+    "method": "get",
     "path": "/api/v1/courses/{id}/learners",
     "access": "AUTHENTICATED",
     "operationId": "course_CoursesController_learners",
@@ -1090,6 +1158,14 @@
         }
       }
     }
+  },
+  {
+    "service": "course",
+    "method": "get",
+    "path": "/api/v1/courses/{id}/rating",
+    "access": "PUBLIC",
+    "operationId": "course_ModerationController_rating",
+    "success": 200
   },
   {
     "service": "course",

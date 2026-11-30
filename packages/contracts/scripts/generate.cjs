@@ -191,6 +191,33 @@ const definitions = Object.fromEntries(
     .map(([name, type]) => [name, schemaFor(type, true)]),
 );
 definitions.Uuid.format = 'uuid';
+Object.assign(definitions.ModerateCourseRequest.properties.reason, {
+  minLength: 1,
+  maxLength: 2000,
+  pattern: '\\S',
+});
+definitions.ModerateCourseRequest.properties.expectedVersion.maximum =
+  Number.MAX_SAFE_INTEGER;
+for (const name of [
+  'WriteCourseRatingReviewRequest',
+  'CourseRatingReviewData',
+]) {
+  Object.assign(definitions[name].properties.rating, {
+    type: 'integer',
+    minimum: 1,
+    maximum: 5,
+  });
+  definitions[name].properties.comment.maxLength = 5000;
+}
+Object.assign(definitions.CourseRatingSummaryData.properties.reviewCount, {
+  type: 'integer',
+  minimum: 0,
+});
+for (const schema of definitions.CourseRatingSummaryData.properties
+  .averageRating.anyOf) {
+  if (schema.type === 'number')
+    Object.assign(schema, { minimum: 1, maximum: 5 });
+}
 definitions.IsoDateTime.format = 'date-time';
 definitions.CourseReviewNotificationEvent.properties.correlationId.format =
   'uuid';

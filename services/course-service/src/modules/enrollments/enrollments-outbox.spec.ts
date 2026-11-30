@@ -37,7 +37,7 @@ describe('Enrollment/outbox atomicity (transaction double)', () => {
       entity === Enrollment
         ? repository
         : {
-            findOneBy: async () => ({
+            findOne: async () => ({
               id,
               status: 'PUBLISHED',
               contentVersion: 7,

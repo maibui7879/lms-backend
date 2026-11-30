@@ -1,6 +1,11 @@
 import { resolve } from 'node:path';
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { Course } from './modules/courses/entities/course.entity';
+import {
+  CourseModerationAudit,
+  LearnerCourseReview,
+} from './modules/moderation/entities';
+import { CourseModerationRatings1795132804000 } from './database/migrations/1795132804000-course-moderation-ratings';
 import { EnrollmentOutboxEvent } from './modules/outbox/enrollment-outbox.entity';
 import { EnrollmentOutbox1795132800000 } from './database/migrations/1795132800000-enrollment-outbox';
 import { RevisionMetadataDiscussions1795132801000 } from './database/migrations/1795132801000-revision-metadata-discussions';
@@ -78,6 +83,8 @@ export function databaseOptions(
     type: 'postgres',
     url: config.DATABASE_URL as string,
     entities: [
+      CourseModerationAudit,
+      LearnerCourseReview,
       EnrollmentOutboxEvent,
       CourseMigrationDispatch,
       Course,
@@ -95,6 +102,7 @@ export function databaseOptions(
     ],
     synchronize: config.DB_SYNC === 'true',
     migrations: [
+      CourseModerationRatings1795132804000,
       EnrollmentOutbox1795132800000,
       CourseContractAlignment1795132800001,
       RevisionMetadataDiscussions1795132801000,

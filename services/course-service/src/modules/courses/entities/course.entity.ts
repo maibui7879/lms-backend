@@ -30,6 +30,9 @@ export class Course {
   @Column({ type: 'varchar', length: 20, default: 'DRAFT' })
   status!: CourseStatus;
 
+  @Column({ type: 'varchar', length: 20, default: 'ACTIVE' })
+  moderationStatus!: 'ACTIVE' | 'SUSPENDED';
+
   @Column({ type: 'integer', default: 1 })
   version!: number;
 

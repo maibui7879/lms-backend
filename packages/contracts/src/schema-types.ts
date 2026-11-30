@@ -2,6 +2,7 @@
 import type * as Contracts from './index';
 export interface SchemaTypes {
   AccountStatus: Contracts.AccountStatus;
+  AdminModeratedCourseData: Contracts.AdminModeratedCourseData;
   AdminUserQuery: Contracts.AdminUserQuery;
   ApiError: Contracts.ApiError;
   ApiErrorCode: Contracts.ApiErrorCode;
@@ -47,6 +48,8 @@ export interface SchemaTypes {
   CourseLearningStructure: Contracts.CourseLearningStructure;
   CourseLevel: Contracts.CourseLevel;
   CourseMetadata: Contracts.CourseMetadata;
+  CourseModerationAuditData: Contracts.CourseModerationAuditData;
+  CourseModerationStatus: Contracts.CourseModerationStatus;
   CourseNotificationData: Contracts.CourseNotificationData;
   CourseOutlineData: Contracts.CourseOutlineData;
   CoursePatchNoticeData: Contracts.CoursePatchNoticeData;
@@ -55,6 +58,8 @@ export interface SchemaTypes {
   CoursePublishedEvent: Contracts.CoursePublishedEvent;
   CoursePublishedPayload: Contracts.CoursePublishedPayload;
   CourseQuery: Contracts.CourseQuery;
+  CourseRatingReviewData: Contracts.CourseRatingReviewData;
+  CourseRatingSummaryData: Contracts.CourseRatingSummaryData;
   CourseReviewData: Contracts.CourseReviewData;
   CourseReviewNotificationEvent: Contracts.CourseReviewNotificationEvent;
   CourseReviewedEvent: Contracts.CourseReviewedEvent;
@@ -130,6 +135,7 @@ export interface SchemaTypes {
   MasteryHistoryPoint: Contracts.MasteryHistoryPoint;
   MigrateCourseItemsRequest: Contracts.MigrateCourseItemsRequest;
   MigrationPolicy: Contracts.MigrationPolicy;
+  ModerateCourseRequest: Contracts.ModerateCourseRequest;
   MutationHeaders: Contracts.MutationHeaders;
   NotificationAdministratorsData: Contracts.NotificationAdministratorsData;
   NotificationCreatedPayload: Contracts.NotificationCreatedPayload;
@@ -211,4 +217,5 @@ export interface SchemaTypes {
   Uuid: Contracts.Uuid;
   ValidateCourseSkillsRequest: Contracts.ValidateCourseSkillsRequest;
   VersionRequest: Contracts.VersionRequest;
+  WriteCourseRatingReviewRequest: Contracts.WriteCourseRatingReviewRequest;
 }

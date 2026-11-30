@@ -16,9 +16,12 @@ export async function contentTransaction<T>(
   work: (manager: EntityManager) => Promise<T>,
 ): Promise<T> {
   return source.transaction('READ COMMITTED', async (manager) => {
-    const row = await manager.findOne(target, { where: { id } });
+    const row = await manager.findOne<Course | Chapter | Lesson | LearningItem>(
+      target,
+      { where: { id } },
+    );
     if (!row) throw new NotFoundException('Content not found');
-    const courseId = target === Course ? row.id : (row as Chapter).courseId;
+    const courseId = 'courseId' in row ? row.courseId : row.id;
     const course = await manager.findOne(Course, {
       where: { id: courseId },
       lock: { mode: 'pessimistic_write' },

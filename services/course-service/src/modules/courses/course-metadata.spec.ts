@@ -37,6 +37,7 @@ const row = (extra: Partial<Course> = {}): Course => ({
   description: 'Description',
   thumbnailUrl: null,
   status: 'DRAFT',
+  moderationStatus: 'ACTIVE',
   version: 1,
   contentVersion: 1,
   metadata: {},
