@@ -28,6 +28,7 @@ export class ModerationController {
     };
   }
   @Post('admin/courses/:id/suspend')
+  @HttpCode(200)
   @UseGuards(CourseAuthGuard)
   async suspend(
     @Param('id') id: string,
@@ -41,6 +42,7 @@ export class ModerationController {
     );
   }
   @Post('admin/courses/:id/unsuspend')
+  @HttpCode(200)
   @UseGuards(CourseAuthGuard)
   async unsuspend(
     @Param('id') id: string,

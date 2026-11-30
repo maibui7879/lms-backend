@@ -1,12 +1,37 @@
 name: lms-backend
 
+x-app: &app
+  init: true
+  stop_grace_period: 15s
+  extra_hosts:
+    - 'host.docker.internal:host-gateway'
+  networks:
+    - lms
+
+x-environment: &environment
+  NODE_ENV: production
+  MOCK_AUTH: 'false'
+  DB_SYNC: 'false'
+  IDENTITY_URL: http://identity:3001
+  COURSE_URL: http://course:3002
+  QUIZ_URL: http://quiz:3003
+  LEARNING_URL: http://learning:3004
+  NOTIFICATION_URL: http://notification:3005
+  # Local defaults; override both credentials together using root Compose env.
+  RABBITMQ_URL: amqp://${LMS_RABBITMQ_USER:-lms}:${LMS_RABBITMQ_PASSWORD:-dev-local-rabbitmq}@rabbitmq:5672
+
+x-health: &health
+  interval: 15s
+  timeout: 5s
+  start_period: 40s
+  retries: 3
+
 services:
   rabbitmq:
     image: rabbitmq:4-management
     environment:
-      RABBITMQ_DEFAULT_USER: lms
-      # Local development only; publish ports on loopback, never public interfaces.
-      RABBITMQ_DEFAULT_PASS: dev-local-rabbitmq
+      RABBITMQ_DEFAULT_USER: ${LMS_RABBITMQ_USER:-lms}
+      RABBITMQ_DEFAULT_PASS: ${LMS_RABBITMQ_PASSWORD:-dev-local-rabbitmq}
     ports:
       - '127.0.0.1:${LMS_RABBITMQ_PORT:-5673}:5672'
       - '127.0.0.1:${LMS_RABBITMQ_MANAGEMENT_PORT:-15673}:15672'
@@ -19,27 +44,164 @@ services:
       retries: 12
     networks:
       - lms
-  notification:
+
+  gateway:
+    <<: *app
+    image: lms-gateway:local
+    build:
+      context: .
+      dockerfile: apps/api-gateway/Dockerfile
+    env_file:
+      - ./apps/api-gateway/.env
+    environment:
+      <<: *environment
+      PORT: '3000'
+    depends_on:
+      identity:
+        condition: service_healthy
+      course:
+        condition: service_healthy
+      quiz:
+        condition: service_healthy
+      learning:
+        condition: service_healthy
+      notification:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${GATEWAY_HOST_PORT:-3000}:3000'
+    healthcheck:
+      <<: *health
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/health', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+
+  identity:
+    <<: *app
+    image: lms-identity:local
+    build:
+      context: .
+      dockerfile: services/identity-service/Dockerfile
+    env_file:
+      - ./services/identity-service/.env
+    environment:
+      <<: *environment
+      PORT: '3001'
     depends_on:
       rabbitmq:
         condition: service_healthy
+    ports:
+      - '127.0.0.1:${IDENTITY_HOST_PORT:-3001}:3001'
+    healthcheck:
+      <<: *health
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/health', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+
+  course:
+    <<: *app
+    image: lms-course:local
+    build:
+      context: .
+      dockerfile: services/course-service/Dockerfile
+    env_file:
+      - ./services/course-service/.env
+    environment:
+      <<: *environment
+      PORT: '3002'
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${COURSE_HOST_PORT:-3002}:3002'
+    healthcheck:
+      <<: *health
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3002/health', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+
+  quiz:
+    <<: *app
+    image: lms-quiz:local
+    build:
+      context: .
+      dockerfile: services/quiz-service/Dockerfile
+    env_file:
+      - ./services/quiz-service/.env
+    environment:
+      <<: *environment
+      PORT: '3003'
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${QUIZ_HOST_PORT:-3003}:3003'
+    healthcheck:
+      <<: *health
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3003/health', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+
+  learning:
+    <<: *app
+    image: lms-learning:local
+    build:
+      context: .
+      dockerfile: services/learning-service/Dockerfile
+    env_file:
+      - ./services/learning-service/.env
+    environment:
+      <<: *environment
+      PORT: '3004'
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${LEARNING_HOST_PORT:-3004}:3004'
+    healthcheck:
+      <<: *health
+      # Learning exposes root liveness only; this does not check DB readiness.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3004/', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+
+  notification:
+    <<: *app
     image: lms-notification:local
     build:
       context: .
       dockerfile: services/notification-service/Dockerfile
-    init: true
     env_file:
       - ./services/notification-service/.env
     environment:
-      NODE_ENV: production
+      <<: *environment
       PORT: '3005'
-      RABBITMQ_URL: amqp://lms:dev-local-rabbitmq@rabbitmq:5672
-      IDENTITY_URL: ${NOTIFICATION_IDENTITY_URL:-http://host.docker.internal:3001}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     ports:
       - '127.0.0.1:${NOTIFICATION_HOST_PORT:-3005}:3005'
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
     healthcheck:
+      <<: *health
       test:
         [
           'CMD',
@@ -47,51 +209,6 @@ services:
           '-e',
           "fetch('http://127.0.0.1:3005/health', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
         ]
-      interval: 15s
-      timeout: 5s
-      start_period: 40s
-      retries: 3
-    stop_grace_period: 15s
-    networks:
-      - lms
-  course:
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-    image: lms-course:local
-    build:
-      context: .
-      dockerfile: services/course-service/Dockerfile
-    init: true
-    env_file:
-      - ./services/course-service/.env
-    environment:
-      NODE_ENV: production
-      PORT: '3002'
-      RABBITMQ_URL: amqp://lms:dev-local-rabbitmq@rabbitmq:5672
-      MOCK_AUTH: 'false'
-      DB_SYNC: 'false'
-      # Pilot setup: Identity/Learning run on the host, not in Compose yet.
-      IDENTITY_URL: ${COURSE_IDENTITY_URL:-http://host.docker.internal:3001}
-      LEARNING_URL: ${COURSE_LEARNING_URL:-http://host.docker.internal:3004}
-    ports:
-      - '127.0.0.1:${COURSE_HOST_PORT:-3002}:3002'
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
-    healthcheck:
-      # Readiness: Course must be able to query its database.
-      test:
-        - CMD
-        - node
-        - -e
-        - "fetch('http://127.0.0.1:3002/health', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
-      interval: 15s
-      timeout: 5s
-      start_period: 40s
-      retries: 3
-    stop_grace_period: 15s
-    networks:
-      - lms
 
 networks:
   lms:

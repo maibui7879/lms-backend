@@ -1,6 +1,30 @@
 import { resolveRoute, gatewayRoutes } from './routes';
 
 describe('resolveRoute', () => {
+  it('protects report submission and personal history, and reserves report review for admins', () => {
+    for (const [method, path] of [
+      ['POST', '/api/v1/courses/id/reports'],
+      ['GET', '/api/v1/reports/me'],
+    ])
+      expect(resolveRoute(method, path)).toEqual({
+        service: 'course',
+        access: 'AUTHENTICATED',
+      });
+    for (const [method, path] of [
+      ['GET', '/api/v1/admin/course-reports'],
+      ['GET', '/api/v1/admin/course-reports/id'],
+      ['PATCH', '/api/v1/admin/course-reports/id'],
+    ])
+      expect(resolveRoute(method, path)).toEqual({
+        service: 'course',
+        access: 'ADMIN',
+      });
+    expect(
+      resolveRoute('DELETE', '/api/v1/admin/course-reports/id'),
+    ).toBeUndefined();
+    expect(resolveRoute('PATCH', '/api/v1/reports/me')).toBeUndefined();
+    expect(resolveRoute('GET', '/api/v1/reports/another-user')).toBeUndefined();
+  });
   it('routes course moderation to admins and learner reviews to course controllers', () => {
     for (const action of ['suspend', 'unsuspend']) {
       expect(

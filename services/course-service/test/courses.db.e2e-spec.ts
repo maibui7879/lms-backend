@@ -8,6 +8,7 @@ import { Chapter } from '../src/modules/chapters/entities/chapter.entity';
 import { Lesson } from '../src/modules/lessons/entities/lesson.entity';
 import { LearningItem } from '../src/modules/learning-items/entities/learning-item.entity';
 import { seedCourse } from '../src/database/seeds/course.seed';
+import { databaseOptions } from '../src/config';
 
 const testUrl = process.env.TEST_DATABASE_URL;
 const suite = testUrl ? describe : describe.skip;
@@ -34,10 +35,22 @@ suite(
           'TEST_DATABASE_URL must name a disposable *_test database or Supabase local postgres',
         );
       process.env.DATABASE_URL = testUrl;
-      process.env.NODE_ENV = 'development';
+      process.env.NODE_ENV = 'test';
       process.env.MOCK_AUTH = 'true';
-      process.env.DB_SYNC = 'true';
-      const { AppModule } = await import('../src/app.module');
+      process.env.DB_SYNC = 'false';
+      const migrationSource = new DataSource(
+        databaseOptions(process.env) as import('typeorm').DataSourceOptions,
+      );
+      try {
+        await migrationSource.initialize();
+        await migrationSource.runMigrations({ transaction: 'all' });
+      } finally {
+        if (migrationSource.isInitialized) await migrationSource.destroy();
+      }
+      // Load after the test environment is set; require also lets Jest resolve
+      // the TypeScript source without Node's extensionless ESM import rules.
+      const { AppModule } =
+        require('../src/app.module') as typeof import('../src/app.module.js');
       const module = await Test.createTestingModule({
         imports: [AppModule],
       }).compile();
@@ -52,10 +65,10 @@ suite(
       if (source?.isInitialized) {
         for (const id of createdItems)
           await source.getRepository(LearningItem).delete(id);
-        for (const id of createdChapters)
-          await source.getRepository(Chapter).delete(id);
         for (const id of createdLessons)
           await source.getRepository(Lesson).delete(id);
+        for (const id of createdChapters)
+          await source.getRepository(Chapter).delete(id);
         for (const id of created) await source.getRepository(Course).delete(id);
         if (!hadSeed)
           await source.getRepository(Course).delete(ids.courses.draftCourse);
@@ -138,7 +151,8 @@ suite(
         .expect(200);
       expect(outline.body.data).toMatchObject({
         courseId: created[0],
-        contentVersion: 3,
+        // Initial 1 + chapter + lesson + learning item = 4.
+        contentVersion: 4,
         chapters: [
           {
             id: chapter.body.data.id,

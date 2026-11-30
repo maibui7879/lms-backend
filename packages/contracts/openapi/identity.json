@@ -2100,6 +2100,14 @@
               },
               {
                 "type": "string",
+                "const": "REPORT_ALREADY_PENDING"
+              },
+              {
+                "type": "string",
+                "const": "INVALID_REPORT_TRANSITION"
+              },
+              {
+                "type": "string",
                 "const": "REVISION_CONFLICT"
               },
               {
@@ -4533,6 +4541,14 @@
               },
               {
                 "type": "string",
+                "const": "REPORT_SUBMITTED"
+              },
+              {
+                "type": "string",
+                "const": "REPORT_RESOLVED"
+              },
+              {
+                "type": "string",
                 "const": "REVISION_APPROVED"
               },
               {
@@ -5149,6 +5165,168 @@
         ],
         "additionalProperties": false
       },
+      "CourseReportData": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reporterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "IN_REVIEW"
+              },
+              {
+                "type": "string",
+                "const": "PENDING"
+              },
+              {
+                "type": "string",
+                "const": "RESOLVED"
+              },
+              {
+                "type": "string",
+                "const": "DISMISSED"
+              }
+            ]
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "reviewedBy": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "uuid"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolvedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "courseId",
+          "reporterId",
+          "reason",
+          "description",
+          "status",
+          "resolution",
+          "reviewedBy",
+          "createdAt",
+          "updatedAt",
+          "resolvedAt",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "CourseReportQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "IN_REVIEW"
+              },
+              {
+                "type": "string",
+                "const": "PENDING"
+              },
+              {
+                "type": "string",
+                "const": "RESOLVED"
+              },
+              {
+                "type": "string",
+                "const": "DISMISSED"
+              }
+            ]
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseReportStatus": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "IN_REVIEW"
+          },
+          {
+            "type": "string",
+            "const": "PENDING"
+          },
+          {
+            "type": "string",
+            "const": "RESOLVED"
+          },
+          {
+            "type": "string",
+            "const": "DISMISSED"
+          }
+        ]
+      },
       "CourseReviewData": {
         "type": "object",
         "properties": {
@@ -5753,6 +5931,25 @@
         },
         "required": [
           "title"
+        ],
+        "additionalProperties": false
+      },
+      "CreateCourseReportRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          }
+        },
+        "required": [
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -6533,6 +6730,14 @@
           {
             "type": "string",
             "const": "VERSION_CONFLICT"
+          },
+          {
+            "type": "string",
+            "const": "REPORT_ALREADY_PENDING"
+          },
+          {
+            "type": "string",
+            "const": "INVALID_REPORT_TRANSITION"
           },
           {
             "type": "string",
@@ -9554,6 +9759,14 @@
                   },
                   {
                     "type": "string",
+                    "const": "REPORT_SUBMITTED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "REPORT_RESOLVED"
+                  },
+                  {
+                    "type": "string",
                     "const": "REVISION_APPROVED"
                   },
                   {
@@ -9696,6 +9909,14 @@
           {
             "type": "string",
             "const": "COURSE_UNSUSPENDED"
+          },
+          {
+            "type": "string",
+            "const": "REPORT_SUBMITTED"
+          },
+          {
+            "type": "string",
+            "const": "REPORT_RESOLVED"
           },
           {
             "type": "string",
@@ -12231,6 +12452,67 @@
           "expectedVersion"
         ],
         "additionalProperties": false
+      },
+      "UpdateCourseReportRequest": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "expectedVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "type": "string",
+                "const": "IN_REVIEW"
+              },
+              "resolution": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "expectedVersion",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "expectedVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "RESOLVED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "DISMISSED"
+                  }
+                ]
+              },
+              "resolution": {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "expectedVersion",
+              "status",
+              "resolution"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "UpdateCourseRequest": {
         "type": "object",

@@ -2,6 +2,16 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Runner, containsCourse, scenario } = require('./check-project.cjs');
 
+test('accepts an empty 204 response without requiring a JSON envelope', async () => {
+  const r = new Runner({
+    fetch: async () => new Response(null, { status: 204 }),
+  });
+  assert.equal(
+    await r.request('DELETE', '/review', undefined, undefined, 204),
+    null,
+  );
+});
+
 test('retries a timed-out mutation once with the same idempotency key, never a business conflict', async () => {
   let calls = 0;
   const r = new Runner({

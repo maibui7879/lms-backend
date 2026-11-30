@@ -193,3 +193,14 @@ Quiz uses Course's revision metadata and revision outline APIs to check course o
 Before starting the updated Quiz service, run `npm run migration:run -w @lms/quiz-service`. The initial migration creates all six tables, enum types and indexes on an empty PostgreSQL database. Complete existing installations are adopted without rewriting data; partial schemas stop for manual reconciliation. Bootstrap rollback deliberately requires a backup/restore procedure so an adopted database is never dropped accidentally. The subsequent revision migration adds nullable `quizzes.revision_id`; existing quizzes keep their previous behavior.
 
 Inter-service GETs retry once for network failures/timeouts or 5xx, with a 3-second timeout per attempt and 100ms backoff. Business 4xx responses are not retried; recognized domain errors keep their original status/code. Start of an active attempt restores saved answers; submit and idempotent submit replay both return HTTP 200.
+
+### Timestamp schema repair
+
+`ReconcileQuizTimestampColumns1796103000000` aligns the physical columns of
+`quizzes` and `quiz_questions` with the entities: `created_at` and `updated_at`.
+The frozen initial migration is retained; the forward repair also runs on fresh
+databases. Existing camelCase columns are renamed without deleting rows or
+changing timestamp values, defaults or types. Already aligned columns are left
+unchanged. Missing columns, or both spellings of the same column, stop migration
+for manual review instead of silently merging data. Take a backup before applying
+migrations; automatic rollback of this repair is deliberately disabled.

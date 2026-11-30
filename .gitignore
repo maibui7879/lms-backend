@@ -7,7 +7,4 @@ coverage/
 *.log
 .DS_Store
 *.tsbuildinfo
-<<<<<<< HEAD
-=======
 .cache/
->>>>>>> main

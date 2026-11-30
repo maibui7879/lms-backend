@@ -5,6 +5,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/auth/package.json ./packages/auth/
+COPY apps/api-gateway/package.json ./apps/api-gateway/
+COPY services/identity-service/package.json ./services/identity-service/
+COPY services/course-service/package.json ./services/course-service/
+COPY services/quiz-service/package.json ./services/quiz-service/
+COPY services/notification-service/package.json ./services/notification-service/
 COPY services/learning-service/package.json ./services/learning-service/
 
 RUN npm ci --workspace @lms/contracts --workspace @lms/auth \
@@ -45,6 +50,6 @@ USER node
 EXPOSE 3004
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3004) + '/').then(response => { if (!response.ok) process.exit(1); }).catch(() => process.exit(1));"
+    CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3004) + '/', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "services/learning-service/dist/main.js"]

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CourseReportsModule } from './modules/course-reports/course-reports.module';
 import { ModerationModule } from './modules/moderation/moderation.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -40,6 +41,7 @@ import { RevisionMetadataModule } from './modules/revision-metadata/revision-met
         }),
     }),
     CoursesModule,
+    CourseReportsModule,
     CourseRevisionsModule,
     ModerationModule,
     ChaptersModule,

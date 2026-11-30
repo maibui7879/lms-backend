@@ -103,7 +103,7 @@ describe('Course moderation and learner reviews (HTTP, repository doubles)', () 
       .post(`/api/v1/admin/courses/${id}/suspend`)
       .set('x-mock-user', 'adminA')
       .send({ reason: 'Policy violation', expectedVersion: 2 })
-      .expect(201);
+      .expect(200);
     parseContract('CourseData', result.body.data);
     expect(result.body.data).toMatchObject({
       moderationStatus: 'SUSPENDED',
@@ -127,7 +127,7 @@ describe('Course moderation and learner reviews (HTTP, repository doubles)', () 
       .post(`/api/v1/admin/courses/${id}/unsuspend`)
       .set('x-mock-user', 'adminA')
       .send({ reason: 'Issue fixed', expectedVersion: 3 })
-      .expect(201);
+      .expect(200);
     expect(restored.body.data).toMatchObject({
       moderationStatus: 'ACTIVE',
       version: 4,

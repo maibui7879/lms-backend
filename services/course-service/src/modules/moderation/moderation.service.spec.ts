@@ -12,7 +12,7 @@ import { EnrollmentsService } from '../enrollments/enrollments.service';
 import { CoursesService } from '../courses/courses.service';
 import { CourseModerationAudit } from './entities';
 import { ModerationService } from './moderation.service';
-import { pagination, reviewInput } from './validation';
+import { pagination, reviewInput, text } from './validation';
 
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const student = {
@@ -68,6 +68,8 @@ describe('course moderation and learner reviews', () => {
     expect(() => reviewInput({ rating })).toThrow();
   });
   it('validates text and rejects unknown fields and unbounded paging', () => {
+    expect(text(' policy ', 2000)).toBe('policy');
+    expect(() => text(` ${'a'.repeat(2000)} `, 2000)).toThrow();
     expect(reviewInput({ rating: 5, comment: ' good ' })).toEqual({
       rating: 5,
       comment: 'good',

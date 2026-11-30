@@ -15,7 +15,7 @@ export function object(
 }
 export function text(value: unknown, max: number, optional = false): string {
   if (optional && value === undefined) return '';
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > max)
+  if (typeof value !== 'string' || !value.trim() || value.length > max)
     throw new BadRequestException(`Text must contain 1 to ${max} characters`);
   return value.trim();
 }

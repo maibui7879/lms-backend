@@ -1,6 +1,12 @@
 import { resolve } from 'node:path';
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { Course } from './modules/courses/entities/course.entity';
+import { InitialCourseSchema1795132799000 } from './database/migrations/1795132799000-initial-course-schema';
+import {
+  CourseReport,
+  CourseReportAction,
+} from './modules/course-reports/course-report.entity';
+import { CourseReports1796102000000 } from './database/migrations/1796102000000-course-reports';
 import {
   CourseModerationAudit,
   LearnerCourseReview,
@@ -83,6 +89,8 @@ export function databaseOptions(
     type: 'postgres',
     url: config.DATABASE_URL as string,
     entities: [
+      CourseReport,
+      CourseReportAction,
       CourseModerationAudit,
       LearnerCourseReview,
       EnrollmentOutboxEvent,
@@ -102,12 +110,14 @@ export function databaseOptions(
     ],
     synchronize: config.DB_SYNC === 'true',
     migrations: [
-      CourseModerationRatings1795132804000,
+      InitialCourseSchema1795132799000,
       EnrollmentOutbox1795132800000,
       CourseContractAlignment1795132800001,
       RevisionMetadataDiscussions1795132801000,
       CourseMigrationDispatch1795132802000,
       CourseAuthoring1795132803000,
+      CourseModerationRatings1795132804000,
+      CourseReports1796102000000,
     ],
     retryAttempts: 1,
     // Keep TLS parameters from the provider URL; never disable certificate verification here.

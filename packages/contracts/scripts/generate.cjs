@@ -191,6 +191,25 @@ const definitions = Object.fromEntries(
     .map(([name, type]) => [name, schemaFor(type, true)]),
 );
 definitions.Uuid.format = 'uuid';
+Object.assign(definitions.CreateCourseReportRequest.properties.reason, {
+  minLength: 1,
+  maxLength: 200,
+  pattern: '\\S',
+});
+definitions.CreateCourseReportRequest.properties.description.maxLength = 5000;
+for (const branch of definitions.CourseReportData.properties.reviewedBy.anyOf) {
+  if (branch.type === 'string') branch.format = 'uuid';
+}
+for (const branch of definitions.UpdateCourseReportRequest.anyOf) {
+  branch.properties.expectedVersion.maximum = Number.MAX_SAFE_INTEGER;
+  Object.assign(branch.properties.resolution, { maxLength: 2000 });
+  if (branch.required.includes('resolution')) {
+    Object.assign(branch.properties.resolution, {
+      minLength: 1,
+      pattern: '\\S',
+    });
+  }
+}
 Object.assign(definitions.ModerateCourseRequest.properties.reason, {
   minLength: 1,
   maxLength: 2000,

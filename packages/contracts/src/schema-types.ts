@@ -60,6 +60,9 @@ export interface SchemaTypes {
   CourseQuery: Contracts.CourseQuery;
   CourseRatingReviewData: Contracts.CourseRatingReviewData;
   CourseRatingSummaryData: Contracts.CourseRatingSummaryData;
+  CourseReportData: Contracts.CourseReportData;
+  CourseReportQuery: Contracts.CourseReportQuery;
+  CourseReportStatus: Contracts.CourseReportStatus;
   CourseReviewData: Contracts.CourseReviewData;
   CourseReviewNotificationEvent: Contracts.CourseReviewNotificationEvent;
   CourseReviewedEvent: Contracts.CourseReviewedEvent;
@@ -72,6 +75,7 @@ export interface SchemaTypes {
   CourseSkillsData: Contracts.CourseSkillsData;
   CourseStatus: Contracts.CourseStatus;
   CreateChapterRequest: Contracts.CreateChapterRequest;
+  CreateCourseReportRequest: Contracts.CreateCourseReportRequest;
   CreateCourseRequest: Contracts.CreateCourseRequest;
   CreateCourseRevisionRequest: Contracts.CreateCourseRevisionRequest;
   CreateCourseSkillRequest: Contracts.CreateCourseSkillRequest;
@@ -199,6 +203,7 @@ export interface SchemaTypes {
   UpdateAccountStatusRequest: Contracts.UpdateAccountStatusRequest;
   UpdateChapterRequest: Contracts.UpdateChapterRequest;
   UpdateCompletionPolicyRequest: Contracts.UpdateCompletionPolicyRequest;
+  UpdateCourseReportRequest: Contracts.UpdateCourseReportRequest;
   UpdateCourseRequest: Contracts.UpdateCourseRequest;
   UpdateCourseSkillRequest: Contracts.UpdateCourseSkillRequest;
   UpdateDiscussionRequest: Contracts.UpdateDiscussionRequest;
