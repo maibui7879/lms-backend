@@ -9,7 +9,7 @@ import type {
   AuthUser,
   CreateDiscussionRequest,
   DiscussionData,
-  PageQuery,
+  DiscussionQuery,
   PinDiscussionRequest,
   UpdateDiscussionRequest,
   VersionRequest,
@@ -52,12 +52,45 @@ export class DiscussionsService {
     return { owner, contentVersion: enrollment.contentVersion, course };
   }
 
-  async list(courseId: string, query: PageQuery, user: AuthUser) {
-    await this.access(this.db.manager, courseId, user);
+  async list(courseId: string, query: DiscussionQuery, user: AuthUser) {
+    const access = await this.access(this.db.manager, courseId, user);
+    if (query.lessonId) {
+      const lesson = await this.db.manager.findOneBy(Lesson, {
+        id: query.lessonId,
+        courseId,
+      });
+      if (!lesson)
+        throw new UnprocessableEntityException({
+          code: 'INVALID_LESSON_RELATION',
+          message: 'Lesson must belong to this course',
+        });
+      if (!access.owner && lesson.revisionId) {
+        const revision = await this.db.manager.findOneBy(CourseRevision, {
+          id: lesson.revisionId,
+          courseId,
+          status: 'PUBLISHED',
+          contentVersion: access.contentVersion,
+        });
+        if (!revision)
+          throw new ForbiddenException(
+            'Lesson is outside enrolled content version',
+          );
+      } else if (
+        !access.owner &&
+        access.contentVersion !== access.course.initialPublishedContentVersion
+      ) {
+        throw new ForbiddenException(
+          'Lesson is outside enrolled content version',
+        );
+      }
+    }
     const page = query.page ?? 1,
       limit = query.limit ?? 20;
     const [rows, total] = await this.db.manager.findAndCount(Discussion, {
-      where: { courseId },
+      where: {
+        courseId,
+        ...(query.lessonId ? { lessonId: query.lessonId } : {}),
+      },
       order: { createdAt: 'DESC', id: 'ASC' },
       skip: (page - 1) * limit,
       take: limit,

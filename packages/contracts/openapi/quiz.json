@@ -7115,6 +7115,25 @@
         ],
         "additionalProperties": false
       },
+      "DiscussionQuery": {
+        "type": "object",
+        "properties": {
+          "lessonId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
       "DomainErrorCode": {
         "anyOf": [
           {

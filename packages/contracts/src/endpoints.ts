@@ -898,7 +898,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     access: 'ENROLLED',
     description:
       'Liệt kê các discussion trong course mà user có quyền truy cập.',
-    query: 'PageQuery',
+    query: 'DiscussionQuery',
     response: 'DiscussionData',
     list: true,
     success: 200,

@@ -312,6 +312,9 @@ export interface CreateDiscussionRequest {
   lessonId?: Uuid;
   parentId?: Uuid;
 }
+export interface DiscussionQuery extends PageQuery {
+  lessonId?: Uuid;
+}
 export interface UpdateDiscussionRequest extends VersionRequest {
   body: string;
 }

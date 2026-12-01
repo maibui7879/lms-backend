@@ -88,6 +88,7 @@ export interface SchemaTypes {
   CreateQuizRequest: Contracts.CreateQuizRequest;
   CreateQuizRequestBase: Contracts.CreateQuizRequestBase;
   DiscussionData: Contracts.DiscussionData;
+  DiscussionQuery: Contracts.DiscussionQuery;
   DomainErrorCode: Contracts.DomainErrorCode;
   EndpointContract: Contracts.EndpointContract;
   EnrolledCourseData: Contracts.EnrolledCourseData;
