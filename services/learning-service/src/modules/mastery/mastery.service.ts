@@ -17,6 +17,7 @@ import type { CourseRequestContext } from '../../integrations/course.client';
 import { lockCourseMigration } from '../../database/course-migration-lock';
 import { CourseItemMigration } from '../progress/entities/course-item-migration.entity';
 import { AssessmentAttemptsRepository } from '../progress-sync/repositories/assessment-attempts.repository';
+import type { AssessmentAttempt } from '../progress-sync/entities/assessment-attempt.entity';
 import { MasteryCalculator } from './mastery-calculator';
 import { CourseSkill } from './entities/course-skill.entity';
 import {
@@ -197,12 +198,29 @@ export class MasteryService {
     const courseSkills = await manager
       .getRepository(CourseSkill)
       .findBy({ courseId });
-    const skillNames = new Map(courseSkills.map(({ id, name }) => [id, name]));
-    const timeline = masteryTimeline(
+    return this.reportingEvidence(
       enrollment,
       structure,
       migrations.filter(({ appliedAt }) => appliedAt.getTime() <= asOf),
       attempts.filter(({ gradedAt }) => gradedAt.getTime() <= asOf),
+      courseSkills,
+    );
+  }
+
+  /** Same mastery rules for a read-only cohort snapshot; no per-learner DB refresh. */
+  reportingEvidence(
+    enrollment: EnrollmentSnapshotData,
+    structure: CourseLearningStructure,
+    migrations: CourseItemMigration[],
+    attempts: AssessmentAttempt[],
+    courseSkills: CourseSkill[],
+  ) {
+    const skillNames = new Map(courseSkills.map(({ id, name }) => [id, name]));
+    const timeline = masteryTimeline(
+      enrollment,
+      structure,
+      migrations,
+      attempts,
     );
     const results = timeline.results.flatMap((entry) => {
       const scores = usableScores(entry.result, skillNames);

@@ -23,6 +23,7 @@ import type { EntityManager } from 'typeorm';
 import { apiError } from '../../common/api-error';
 import { lockCourseMigration } from '../../database/course-migration-lock';
 import { LearningDatabase } from '../../database/learning-database';
+import { readReportEvidence } from '../../database/report-evidence';
 import { CourseClient } from '../../integrations/course.client';
 import type { CourseRequestContext } from '../../integrations/course.client';
 import { AssessmentAttemptsRepository } from '../progress-sync/repositories/assessment-attempts.repository';
@@ -360,6 +361,39 @@ export class ProgressService {
     return this.database.readSnapshot((manager, asOf) =>
       this.readReportingProgress(enrollment, snapshot, asOf, manager),
     );
+  }
+
+  async reportingProgressBatch(
+    entries: {
+      enrollment: EnrollmentSnapshotData;
+      snapshot: CourseLearningStructure;
+    }[],
+  ) {
+    if (!entries.length) return [];
+    return this.database.readSnapshot(async (manager, asOf) => {
+      const rows = await readReportEvidence(
+        manager,
+        entries.map((e) => e.enrollment),
+        asOf,
+        'progress',
+      );
+      return rows.map(
+        ({ enrollment, migrations, attempts, items, lessons }, index) => {
+          const structure = applyItemMigrations(
+            entries[index]!.snapshot,
+            enrollment,
+            migrations,
+          );
+          const evidence = progressEvidence(structure, items, attempts);
+          return this.summarizeCourseProgress(
+            enrollment,
+            structure,
+            evidence,
+            lessons,
+          );
+        },
+      );
+    });
   }
 
   async reportingDetail(

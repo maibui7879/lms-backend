@@ -17,6 +17,7 @@ import type {
 } from '@lms/contracts';
 import { apiError } from '../../common/api-error';
 import { LearningDatabase } from '../../database/learning-database';
+import { readReportEvidence } from '../../database/report-evidence';
 import { CourseClient } from '../../integrations/course.client';
 import type { CourseRequestContext } from '../../integrations/course.client';
 import { MasteryService } from '../mastery/mastery.service';
@@ -118,15 +119,13 @@ export class InstructorReportsService {
       context,
       query,
     );
-    const snapshotFor = this.snapshots(context);
-    const summaries: LearnerProgressSummary[] = [];
-    for (const { enrollment } of items) {
-      const { progress } = await this.progress.reportingProgress(
-        enrollment,
-        await snapshotFor(enrollment),
-      );
-      summaries.push(summarize(progress));
-    }
+    const results = await this.progress.reportingProgressBatch(
+      await this.entries(
+        items.map((i) => i.enrollment),
+        context,
+      ),
+    );
+    const summaries = results.map(({ progress }) => summarize(progress));
     return { ...page, items: summaries };
   }
 
@@ -154,16 +153,17 @@ export class InstructorReportsService {
     context: CourseRequestContext,
   ): Promise<LearningStatisticsData> {
     const included = inRange(query);
-    const snapshotFor = this.snapshots(context);
     let enrolledCount = 0;
     let completedCount = 0;
     let totalProgress = 0;
-    for await (const { enrollment } of this.roster(courseId, context)) {
-      if (!included(enrollment.enrolledAt)) continue;
-      const { progress } = await this.progress.reportingProgress(
-        enrollment,
-        await snapshotFor(enrollment),
-      );
+    const enrollments = await this.enrollments(courseId, context);
+    const results = await this.progress.reportingProgressBatch(
+      await this.entries(
+        enrollments.filter((e) => included(e.enrolledAt)),
+        context,
+      ),
+    );
+    for (const { progress } of results) {
       enrolledCount++;
       totalProgress += progress.lessonProgressPercent;
       if (progress.status === 'COMPLETED') completedCount++;
@@ -186,22 +186,42 @@ export class InstructorReportsService {
     courseId: string,
     context: CourseRequestContext,
   ): Promise<LearningWeakSkillsData> {
-    const snapshotFor = this.snapshots(context);
     let now: number | undefined;
     let enrolledCount = 0;
     const bySkill = new Map<
       string,
       Omit<LearningWeakSkillsData['skills'][number], 'weakRatePercent'>
     >();
-    for await (const { enrollment } of this.roster(courseId, context)) {
-      now ??= await this.database.readTime();
+    const entries = await this.entries(
+      await this.enrollments(courseId, context),
+      context,
+    );
+    const rows = entries.length
+      ? await this.database.readSnapshot(async (manager, asOf) => {
+          now = asOf;
+          return readReportEvidence(
+            manager,
+            entries.map((e) => e.enrollment),
+            asOf,
+            'skills',
+          );
+        })
+      : [];
+    for (const [index, row] of rows.entries()) {
       enrolledCount++;
-      const { skills, activeSkills } =
-        await this.mastery.recommendationEvidence(
-          enrollment,
-          await snapshotFor(enrollment),
-          now,
+      const { currentSkills: skills, courseSkills } =
+        this.mastery.reportingEvidence(
+          row.enrollment,
+          entries[index]!.snapshot,
+          row.migrations,
+          row.attempts,
+          row.skills,
         );
+      const activeSkills = new Map(
+        courseSkills
+          .filter((s) => s.status === 'ACTIVE')
+          .map((s) => [s.id, s.name]),
+      );
       for (const skill of skills) {
         const skillName = activeSkills.get(skill.skillId);
         if (skillName === undefined || !hasSkillEvidence(skill)) continue;
@@ -242,11 +262,11 @@ export class InstructorReportsService {
     context: CourseRequestContext,
   ): Promise<LearningAnalyticsData> {
     const included = inRange(query);
-    const snapshotFor = this.snapshots(context);
     const scores = new Map<string, ScoreSeries>();
     const lessonProgressDistribution = bands();
     const lessonDays = new Map<string, number>();
     let enrolledCount = 0;
+    const enrollments: EnrollmentSnapshotData[] = [];
     for await (const learner of this.roster(courseId, context)) {
       if (query.classId && learner.classId === undefined)
         throw apiError(
@@ -255,12 +275,13 @@ export class InstructorReportsService {
         );
       if (query.classId && learner.classId?.toLowerCase() !== query.classId)
         continue;
+      enrollments.push(learner.enrollment);
+    }
+    const results = await this.progress.reportingProgressBatch(
+      await this.entries(enrollments, context),
+    );
+    for (const { progress, finishedLessons, evidence } of results) {
       enrolledCount++;
-      const { progress, finishedLessons, evidence } =
-        await this.progress.reportingProgress(
-          learner.enrollment,
-          await snapshotFor(learner.enrollment),
-        );
       countBand(lessonProgressDistribution, progress.lessonProgressPercent);
       for (const { completedAt } of finishedLessons) {
         if (!included(completedAt)) continue;
@@ -318,6 +339,26 @@ export class InstructorReportsService {
       }
       return snapshot;
     };
+  }
+
+  private async entries(
+    enrollments: EnrollmentSnapshotData[],
+    context: CourseRequestContext,
+  ) {
+    const snapshotFor = this.snapshots(context);
+    return Promise.all(
+      enrollments.map(async (enrollment) => ({
+        enrollment,
+        snapshot: await snapshotFor(enrollment),
+      })),
+    );
+  }
+
+  private async enrollments(courseId: string, context: CourseRequestContext) {
+    const values: EnrollmentSnapshotData[] = [];
+    for await (const { enrollment } of this.roster(courseId, context))
+      values.push(enrollment);
+    return values;
   }
 
   private async *roster(courseId: string, context: CourseRequestContext) {
