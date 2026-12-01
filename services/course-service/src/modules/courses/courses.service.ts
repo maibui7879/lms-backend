@@ -285,7 +285,7 @@ export class CoursesService {
     const limit = query.limit ?? 20;
     const [rows, total] = await this.enrollments.findAndCount({
       where: { courseId: id, status: In(['ACTIVE', 'COMPLETED']) },
-      order: { enrolledAt: 'DESC' },
+      order: { enrolledAt: 'DESC', id: 'ASC' },
       skip: (page - 1) * limit,
       take: limit,
     });
