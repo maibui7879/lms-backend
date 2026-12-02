@@ -6,8 +6,9 @@ const regularFont =
   '@expo-google-fonts/be-vietnam-pro/400Regular/BeVietnamPro_400Regular.ttf';
 const boldFont =
   '@expo-google-fonts/be-vietnam-pro/700Bold/BeVietnamPro_700Bold.ttf';
-const ink = '#173343';
-const gold = '#93702C';
+const ink = '#192A38';
+const accent = '#08758A';
+const muted = '#68717D';
 
 export async function renderCertificatePdf(
   certificate: Pick<
@@ -19,74 +20,172 @@ export async function renderCertificatePdf(
 ): Promise<Buffer> {
   const page = new PDFDocument({
     size: 'A4',
-    layout: 'landscape',
+    layout: 'portrait',
     margin: 0,
-    info: { Title: 'Chứng chỉ hoàn thành khóa học', Author: 'LMS' },
+    info: { Title: 'Chứng chỉ hoàn thành khóa học', Author: 'Lumina LMS' },
   });
   const { width, height } = page.page;
   page.registerFont('regular', require.resolve(regularFont));
   page.registerFont('bold', require.resolve(boldFont));
-  page.rect(0, 0, width, height).fill('#FAF7EE');
+  page.rect(0, 0, width, height).fill('#FDFCFF');
   page
-    .rect(25, 25, width - 50, height - 50)
-    .lineWidth(2)
-    .stroke(ink);
+    .rect(23, 23, width - 46, height - 46)
+    .lineWidth(0.7)
+    .stroke('#DEE6EE');
   page
-    .rect(32, 32, width - 64, height - 64)
-    .lineWidth(0.75)
-    .stroke(gold);
+    .rect(29, 29, width - 58, height - 58)
+    .lineWidth(0.35)
+    .stroke('#EDF0F5');
+  for (const [x, y, sx, sy] of [
+    [35, 35, 1, 1],
+    [width - 35, 35, -1, 1],
+    [35, height - 35, 1, -1],
+    [width - 35, height - 35, -1, -1],
+  ]) {
+    page
+      .moveTo(x, y + sy * 17)
+      .lineTo(x, y)
+      .lineTo(x + sx * 17, y)
+      .lineWidth(1)
+      .stroke('#8CB7C1');
+    page
+      .moveTo(x + sx * 5, y + sy * 12)
+      .lineTo(x + sx * 12, y + sy * 5)
+      .lineWidth(0.6)
+      .stroke('#C7DCE2');
+  }
 
-  const center = { align: 'center' as const, width: width - 160 };
-  page.fillColor(gold).font('bold').fontSize(14).text('LMS', 80, 63, center);
+  drawWatermark(page, width / 2, 473);
+
+  // The page follows the portrait Figma composition; only real certificate fields are printed.
+  const center = { align: 'center' as const, width: width - 116 };
+  const brandX = width / 2 - 91;
+  page.roundedRect(brandX, 76, 30, 30, 7).fill(accent);
+  page
+    .moveTo(brandX + 7, 84)
+    .lineTo(brandX + 15, 87)
+    .lineTo(brandX + 23, 84)
+    .lineTo(brandX + 23, 97)
+    .lineTo(brandX + 15, 100)
+    .lineTo(brandX + 7, 97)
+    .closePath()
+    .lineWidth(1)
+    .stroke('#FFFFFF');
+  page
+    .moveTo(brandX + 15, 87)
+    .lineTo(brandX + 15, 100)
+    .stroke('#FFFFFF');
+  page
+    .fillColor(accent)
+    .font('bold')
+    .fontSize(17)
+    .text('LUMINA LMS', brandX + 41, 81, { width: 160, lineBreak: false });
+  page
+    .font('regular')
+    .fontSize(8)
+    .fillColor(accent)
+    .text('CERTIFICATE OF COMPLETION', 58, 139, {
+      ...center,
+      characterSpacing: 1.5,
+    });
   page
     .fillColor(ink)
-    .fontSize(34)
-    .text('CHỨNG CHỈ HOÀN THÀNH', 80, 101, center);
+    .font('bold')
+    .fontSize(27)
+    .text('CHỨNG CHỈ HOÀN THÀNH', 45, 168, {
+      width: width - 90,
+      align: 'center',
+    });
   page
-    .moveTo(width / 2 - 35, 167)
-    .lineTo(width / 2 + 35, 167)
-    .stroke(gold);
+    .moveTo(width / 2 - 28, 216)
+    .lineTo(width / 2 + 28, 216)
+    .lineWidth(0.8)
+    .stroke('#B4CDD6');
   page
     .font('regular')
-    .fontSize(13)
-    .text('Trân trọng trao cho', 80, 184, center);
-  centeredText(page, recipientName, 213, 80, 40);
+    .fontSize(11)
+    .fillColor(muted)
+    .text('Chứng chỉ được trao cho', 58, 240, center);
+  page.fillColor(accent);
+  centeredText(
+    page,
+    recipientName.normalize('NFC').replace(/\s+/g, ' ').trim(),
+    270,
+    89,
+    34,
+  );
   page
     .font('regular')
-    .fontSize(13)
-    .text('đã hoàn thành khóa học', 80, 304, center);
+    .fontSize(11)
+    .fillColor(muted)
+    .text('đã hoàn thành khóa học', 58, 382, center);
+  page
+    .save()
+    .fillOpacity(0.8)
+    .roundedRect(58, 412, width - 116, 118, 10)
+    .fill('#F0F0FA')
+    .restore();
+  page.fillColor(ink);
   centeredText(
     page,
     certificate.courseTitle.normalize('NFC').replace(/\s+/g, ' ').trim(),
-    334,
-    74,
-    24,
+    428,
+    86,
+    21,
   );
 
   const date = new Intl.DateTimeFormat('vi-VN', {
     dateStyle: 'long',
     timeZone: 'Asia/Ho_Chi_Minh',
   }).format(certificate.issuedAt);
-  page
-    .moveTo(76, 427)
-    .lineTo(width - 76, 427)
-    .stroke(gold);
-  page.font('regular').fontSize(12).text(`Ngày cấp ${date}`, 76, 449);
-  page.text(`Phiên bản khóa học ${certificate.contentVersion}`, 76, 470);
-  page.font('bold').fontSize(10).fillColor(gold).text('MÃ XÁC MINH', 76, 503);
-  page
-    .font('regular')
-    .fontSize(11)
-    .fillColor(ink)
-    .text(certificate.verificationCode, 76, 522, { link: verificationUrl });
-
-  const qrX = width - 180;
-  drawQr(page, verificationUrl, qrX, 437, 104);
+  const columnWidth = (width - 132) / 2;
   page
     .font('regular')
     .fontSize(9)
+    .fillColor(muted)
+    .text('Ngày cấp', 66, 554, { width: columnWidth, align: 'center' })
+    .text('Phiên bản khóa học', width / 2, 554, {
+      width: columnWidth,
+      align: 'center',
+    });
+  page
+    .font('bold')
+    .fontSize(12)
+    .fillColor(accent)
+    .text(date, 66, 576, { width: columnWidth, align: 'center' })
+    .text(`v${certificate.contentVersion}`, width / 2, 576, {
+      width: columnWidth,
+      align: 'center',
+    });
+  page
+    .moveTo(width / 2, 552)
+    .lineTo(width / 2, 600)
+    .lineWidth(0.5)
+    .stroke('#DCE3EB');
+
+  page.roundedRect(58, 629, width - 116, 130, 8).fill('#FFFFFF');
+  page.font('bold').fontSize(10).fillColor(accent).text('Mã xác minh', 77, 655);
+  page
+    .font('regular')
+    .fontSize(10)
     .fillColor(ink)
-    .text('Quét để xác minh', qrX, 544, { width: 104, align: 'center' });
+    .text(certificate.verificationCode, 77, 682, {
+      width: width - 270,
+      link: verificationUrl,
+    });
+  page
+    .fontSize(9)
+    .fillColor(muted)
+    .text('Kiểm tra tính hợp lệ bằng mã hoặc quét QR.', 77, 721, {
+      width: width - 270,
+    });
+  const qrX = width - 176;
+  drawQr(page, verificationUrl, qrX, 640, 94);
+  page
+    .font('regular')
+    .fontSize(8)
+    .fillColor(accent)
+    .text('Quét để xác minh', qrX - 5, 738, { width: 104, align: 'center' });
 
   return new Promise<Buffer>((resolve, reject) => {
     const parts: Buffer[] = [];
@@ -97,6 +196,28 @@ export async function renderCertificatePdf(
   });
 }
 
+function drawWatermark(page: PDFKit.PDFDocument, x: number, y: number) {
+  page.save().opacity(0.28).strokeColor('#C8D3E4');
+  page.circle(x, y, 134).lineWidth(5).stroke();
+  page.circle(x, y, 120).lineWidth(1.2).stroke();
+  // A quiet book mark, not an issuer seal, signature or additional certificate claim.
+  page
+    .moveTo(x - 48, y - 32)
+    .lineTo(x, y - 15)
+    .lineTo(x + 48, y - 32)
+    .lineTo(x + 48, y + 35)
+    .lineTo(x, y + 51)
+    .lineTo(x - 48, y + 35)
+    .closePath()
+    .lineWidth(5)
+    .stroke();
+  page
+    .moveTo(x, y - 15)
+    .lineTo(x, y + 51)
+    .stroke();
+  page.restore();
+}
+
 function centeredText(
   page: PDFKit.PDFDocument,
   value: string,
@@ -104,14 +225,14 @@ function centeredText(
   height: number,
   size: number,
 ) {
-  const options = { width: page.page.width - 160, align: 'center' as const };
+  const options = { width: page.page.width - 148, align: 'center' as const };
   page.font('bold').fontSize(size);
   let measured = page.heightOfString(value, options);
   while (measured > height && size > 10) {
     page.fontSize(--size);
     measured = page.heightOfString(value, options);
   }
-  page.text(value, 80, y + Math.max(0, (height - measured) / 2), options);
+  page.text(value, 74, y + Math.max(0, (height - measured) / 2), options);
 }
 
 function drawQr(
