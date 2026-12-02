@@ -2,6 +2,19 @@
 
 Cập nhật ngày **16/11/2026** cho nhánh `feat/learning/progress`. Mã và phạm vi nghiệp vụ bám Function List. Đặc tả kỹ thuật lấy từ [contract chung](packages/contracts/README.md) và [lộ trình Learning](services/learning-service/README.md#mục-tiêu-và-cách-thực-hiện). Xem [WORK.md](WORK.md) để tra file, API và chức năng đang chạy.
 
+## PRG-05 — xử lý 504 Dashboard, ngày 02/12/2026
+
+Đã đổi tổng hợp từng khóa tuần tự sang đọc cấu trúc đúng phiên bản với tối đa
+4 tác vụ song song và đọc bằng chứng cả nhóm trong một snapshot. Không đổi
+contract, policy hoặc luật tính tiến độ. Đã triển khai riêng Learning trên
+máy chủ, 7 container healthy, 6 container khác giữ nguyên. Sau deploy đạt
+31/31 ca API; UI desktop/tablet/mobile tải được, đã đối chiếu Figma 68-3.
+Không tái hiện 504 trong lượt này; còn độ trễ một lượt 11,357 giây và chưa
+kiểm thử tải lớn. Bản sửa nguồn được bàn giao bằng commit `fix(learning):
+PRG-05 fix Dashboard 504 with batched reads` trên nhánh
+`feat/learning/progress`. Cần đưa vào phát hành chính thức để CD không ghi đè bản vá.
+Xem mục PRG-05 ngày 02/12/2026 trong [WORK.md](WORK.md).
+
 ## Ghi danh lại — PRG-01/02/03/05/08, INS và ADP
 
 Đã triển khai tách lượt học từ `enrollmentId`, `contentVersion` và `enrolledAt`. Learning xử lý cả trường hợp bản Course hiện tại trả cùng ID sau khi ghi danh lại và cập nhật mốc bắt đầu. Chạy migration `1794528000014` trước khi bắt đầu bản Learning mới. [Luồng ghi danh lại](WORK.md#tách-tiến-độ-khi-ghi-danh-lại) · [Kiểm thử](services/learning-service/test/TEST_REPORT.md#ghi-danh-lại-giữ-nguyên-id-và-phiên-bản)

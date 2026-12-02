@@ -894,6 +894,61 @@ Bằng chứng local ngoài repo: `D:/lms/learning-fe-checks/2026-12-01/` gồm
 `reports-full-fe-tests-final.json`, fixture và ảnh màn hình. Chi tiết cấu trúc
 frontend, API và ví dụ thêm nằm trong `D:/lms/lms-fe/WORK.md`.
 
+## PRG-05 — tối ưu Dashboard và triển khai sửa 504, 02/12/2026
+
+**Vị trí file:**
+
+| File trong `services/learning-service/` | Công dụng |
+| --- | --- |
+| `src/database/dashboard-evidence.ts` | Đọc bằng chứng tiến độ và checkpoint theo nhóm, giới hạn đúng lần ghi danh/phiên bản/thời điểm snapshot; dùng lại `report-evidence.ts`. |
+| `src/modules/progress/progress.service.ts` | `dashboardCoursesBatch` lấy cấu trúc với tối đa 4 tác vụ đồng thời, kiểm tra phiên bản và tính tiến độ trong snapshot; `dashboardEntry` giữ chung luật chọn bước học tiếp và hoạt động gần nhất. |
+| `src/modules/progress/dashboard/dashboard.controller.ts` | Lấy danh sách ghi danh, gọi batch một lần, giữ thứ tự khóa và tối đa 10 quiz gần đây. |
+| `src/database/dashboard-evidence.spec.ts` | 9 ca kiểm tra phạm vi lần học, checkpoint, phiên bản, mốc thời gian và nhóm rỗng. |
+| `src/modules/progress/dashboard/dashboard-batch.spec.ts` | 5 ca batch, giới hạn đồng thời, sai phiên bản, dữ liệu và cách chọn bước tiếp. |
+| `test/progress-audit.e2e-spec.ts` | Cập nhật fake snapshot manager cho đường đọc mới; 8 ca HTTP audit hiện có tiếp tục đạt. |
+
+**Nguyên nhân đo được.** Tài khoản có 7 khóa; bản deploy cũ xử lý khóa tuần
+tự, đọc 35 lần bằng chứng PostgreSQL, mất 11,536 giây. 7/7 request baseline
+qua Gateway trả 504 sau khoảng 8,4–8,6 giây. Bản sửa dùng 5 truy vấn bằng chứng
+theo nhóm trong một snapshot `REPEATABLE READ` (9 câu SQL tính cả giao dịch
+và thời gian snapshot); lấy cấu trúc Course đúng phiên bản ghi danh với tối
+đa 4 tác vụ đồng thời. Không sửa contract hoặc luật hoàn thành/mở chương.
+
+**API và ví dụ.** Student đăng nhập Identity rồi gọi
+`GET http://3.104.48.121/api/v1/learning/me/dashboard` với Bearer token.
+Hệ thống trả `200` với `courses`, `recentQuizzes`, `updatedAt` trong `data`.
+Ví dụ có 7 khóa vẫn hiện đủ tiến độ 7 khóa và cùng vị trí học tiếp như trước;
+thay đổi chỉ giảm số lần chờ dữ liệu. Khóa 1/1 bài · 100% nhưng còn quiz chưa
+đạt vẫn không được tự chuyển thành hoàn thành. Không token/token sai trả 401.
+
+**Kiểm thử.** Build Learning đạt. 14/14 unit mới và 8/8 HTTP audit với provider
+giả đạt. Nest chạy tách biệt với Identity/Course/PostgreSQL thật trả dữ liệu
+trùng bản cũ trong 3 lượt thường và 3 lượt đồng thời; lượt thường 3,9–4,5 giây,
+đồng thời 5,0–5,9 giây. Sau cập nhật server đạt 31/31 ca API, gồm quyền/rỗng,
+14 lượt Dashboard, đối chiếu 7 API tiến độ khóa, đăng nhập FE, 4 lượt BFF và
+2 lượt render trang. UI reload/thử lại/làm mới thành công trên desktop/tablet/
+mobile; không tràn ngang hoặc lỗi console. Đã mở Figma 68-3 đối chiếu, ghi các
+khối thiếu backend và khác biệt thực tế trong WORK của FE.
+
+**Triển khai được phê duyệt.** Chỉ cập nhật Learning bằng image
+`lms-learning:dashboard-20261202` từ nền release `96eed2b`; kiểm tra 7 container
+healthy, 6 container khác giữ nguyên ID. Bản vá chỉ thay các hàm Dashboard và
+hai helper đọc bằng chứng, giữ các hàm nghiệp vụ khác của image hiện hành.
+Không sửa schema/dữ liệu. Hồ sơ server và lệnh rollback ở
+`/opt/lms-backend/hotfixes/dashboard-20261202/`.
+
+**Kết luận và phần còn lại.** Đã xử lý lỗi 504 trong phạm vi xác nhận; 14 lượt
+Gateway sau sửa đều 200, trung vị 5,769 giây; có một lượt 11,357 giây vẫn 200.
+Chưa kiểm thử tải lớn, cần theo dõi khi có tải thật. Bản sửa nguồn được bàn
+giao bằng commit `fix(learning): PRG-05 fix Dashboard 504 with batched reads`
+trên nhánh `feat/learning/progress`, gồm source, kiểm thử và WORK/PLAN; loại
+file AI agent, env và thay đổi ngoài phạm vi. Cần đưa bản sửa vào phát hành
+chính thức để CD không thay bản vá bằng image cũ.
+
+**Bằng chứng:** `D:/lms/learning-fe-checks/2026-12-02/dashboard/` gồm báo cáo
+`DASHBOARD-REPORT.md`, baseline, profiling, kết quả API tách biệt, manifest
+overlay, kết quả API sau deploy và ảnh UI/Figma. Không lưu token trong báo cáo.
+
 ## Cập nhật khi làm thêm chức năng
 
 Khi bắt đầu, ghi mã và tên chức năng theo Function List. Khi kết thúc, cập nhật trạng thái và ghi rõ phạm vi đã hoàn thành. Nếu đang làm dở, ghi phần đã chạy và phần còn thiếu. Đặt vị trí thư mục, file ngay dưới tên chức năng, rồi bổ sung công dụng, cách xử lý, API hoặc event và ví dụ có kết quả mong đợi. Thêm một ví dụ ngắn mô tả người dùng làm gì và thấy gì, bằng lời dễ hiểu cho người không đọc code. Đính kèm link test và ghi môi trường đã chạy, gồm dịch vụ thật và phần dùng giả lập.
