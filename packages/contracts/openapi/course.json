@@ -5790,6 +5790,9 @@
             "type": "string",
             "format": "uuid"
           },
+          "courseTitle": {
+            "type": "string"
+          },
           "userId": {
             "type": "string",
             "format": "uuid"

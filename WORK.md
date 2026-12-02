@@ -949,6 +949,125 @@ chính thức để CD không thay bản vá bằng image cũ.
 `DASHBOARD-REPORT.md`, baseline, profiling, kết quả API tách biệt, manifest
 overlay, kết quả API sau deploy và ảnh UI/Figma. Không lưu token trong báo cáo.
 
+## CERT-02 — mẫu PDF dọc và watermark theo Figma, 02/12/2026
+
+**Vị trí:** `services/learning-service/src/modules/certificates/pdf/certificate-pdf.ts`.
+**Trạng thái:** đã sửa, triển khai riêng Learning theo phê duyệt và cấp thử
+thành công; source local `feat/learning/progress` chưa commit/push.
+
+Mẫu mới dùng A4 dọc, font Be Vietnam Pro, màu/khung theo Figma 100-525,
+watermark vòng tròn/quyển sách vẽ vector phía sau, tên người nhận/tên khóa/
+ngày cấp/phiên bản/mã xác minh và QR thật. Watermark chỉ là hình nền, không
+khẳng định có con dấu, blockchain, chữ ký hoặc xếp loại chưa có trong dữ liệu.
+Tên dài được đo và giảm cỡ trong khung; bản ngắn/dài đã render và quan sát.
+
+**Luồng:** API cấp gọi renderer khi chuẩn bị CertificateDocument mới. API
+download tiếp tục ưu tiên bytes đã lưu; không chạy migration hoặc viết lại
+PDF đã cấp. Ràng buộc user/course/contentVersion và Idempotency-Key giữ
+nguyên. FE dùng file thực từ download và hiển thị đúng tỷ lệ ngang/dọc.
+
+**Ví dụ:** An tải lại giấy ngang đã có vẫn nhận nguyên file cũ. Khi đủ điều
+kiện một khóa/phiên bản khác được cấp mới, giấy mới có khổ dọc và watermark.
+Thay mẫu không tạo quyền cấp thêm giấy cho phiên bản đã có chứng chỉ.
+
+**Triển khai:** image `lms-learning:certificate-portrait-20261202`, nền
+`lms-learning:dashboard-20261202`; overlay đúng một file renderer JS. Manifest
+ghi SHA-256 `2fea10c3205153750bb6b637d4df79fff416388644301bde10f52532d86e8414`.
+7 container healthy, 6 container khác giữ ID. Hồ sơ/rollback tại
+`/opt/lms-backend/hotfixes/certificate-portrait-20261202/`.
+
+**Cấp thử:** khóa có nhãn `Chứng chỉ mẫu Figma · 02/12/2026`, ID
+`b0645e57-10ec-4522-bdd9-31fb78ad2a59`, contentVersion 5, chỉ một Student thử.
+Điều kiện hoàn thành bài được seed riêng sau khi completion API trả 504;
+không tính bước đó là đã kiểm thử completion API đạt. Không đổi khóa hoặc
+giấy chứng chỉ thử cũ. Cấp chứng chỉ chạy API thật sau khi đủ điều kiện.
+
+- `POST /api/v1/learning/courses/{id}/certificate` tạo chứng chỉ
+  `ab775ed3-47ed-44c7-b602-053acbcc9c82`, ACTIVE. Gửi lặp cùng key trả cùng ID/code.
+- Danh sách có bản mới; download PDF 25.369 bytes, 1 trang A4 dọc, tiếng Việt
+  và QR hiển thị đúng khi render bằng Poppler.
+- Giải mã QR từ ảnh PDF rồi gọi URL verify: HTTP 200, valid=true, ACTIVE.
+- File PDF đã lưu trước đó được tải trước/sau, bytes không đổi.
+- FE đã kiểm tra kích thước 1280/768/390px, bản ngang cũ, REVOKED không xem/
+  tải và bấm nút tải mới nhận đúng bytes PDF API. Build BE/TypeScript/lint FE
+  đạt; không chạy lại toàn bộ suite CERT trong đợt sửa mẫu này.
+
+**Giới hạn/bàn giao:** không thay contract, luật cấp lại, QR URL hoặc quyền
+thu hồi. Không thêm chữ ký/điểm/xếp loại/LinkedIn/PNG thiếu backend. Source
+chưa push; cần ghép vào lần phát hành chính thức để CD không ghi đè mẫu mới.
+Xem WORK của FE để tra cấu trúc giao diện. Bằng chứng ngoài repo tại
+`D:/lms/learning-fe-checks/2026-12-02/certificate-figma-redesign/`.
+
+## CERT-03 — Trả tên snapshot trong dữ liệu chứng chỉ (02/12/2026)
+
+**Vị trí:** `packages/contracts/src/http/learning.ts` (`CertificateData`),
+`services/learning-service/src/modules/certificates/certificates.service.ts`
+(hàm `data`). Schema/OpenAPI được sinh lại từ contract nguồn.
+**Trạng thái:** hoàn thành; Learning đã deploy riêng, source local nhánh
+`feat/learning/progress` chưa commit/push.
+
+API chủ chứng chỉ, gồm `GET /api/v1/learning/me/certificates`, trả thêm
+`courseTitle` từ cột snapshot đã có trong database. Contract khai báo trường
+optional để tương thích deployment cũ; serializer mới luôn trả tên đã lưu.
+Không sửa schema DB, không truy vấn tên khóa phiên bản mới nhất, không đổi
+luật cấp/chống trùng/thu hồi hoặc dữ liệu công khai của API verify.
+
+**Ví dụ:** sau khi khóa đổi tên, giấy đã cấp vẫn mang tên lúc cấp. Khi chọn
+giấy bị thu hồi, người dùng vẫn nhìn thấy tên của giấy nhưng không được tải
+lại. Trước đây danh sách chỉ có mã khóa vì chưa trả trường snapshot này.
+
+**Kết quả:** build Contracts/Learning đạt; API thật có tên 25/25 bản, đủ
+ACTIVE/SUPERSEDED/REVOKED; FE local tải lại đã hiện đúng. PDF dọc đã cấp
+không thay bytes. Image `lms-learning:certificate-names-20261202` kế thừa bản
+PDF dọc và sửa 504; overlay chỉ hàm `CertificatesService.data` trong file JS.
+7 container healthy, 6 container khác giữ nguyên ID. Rollback tại
+`/opt/lms-backend/hotfixes/certificate-names-20261202/`. Bằng chứng:
+`D:/lms/learning-fe-checks/2026-12-02/certificate-names/`.
+OpenAPI source đã cập nhật; Swagger đang deploy cần lần phát hành chính thức
+để nhận schema này. Không chạy lại toàn bộ suite CERT trong lượt bổ sung tên.
+
+## INS-03/06/07/09 — Khôi phục bản báo cáo batch trên server, 02/12/2026
+
+**Vị trí source đã có trong nhánh:**
+`services/learning-service/src/modules/instructor-reports/instructor-reports.service.ts`,
+`src/modules/progress/progress.service.ts` (`reportingProgressBatch`),
+`src/modules/mastery/mastery.service.ts` (`reportingEvidence`) và
+`src/database/report-evidence.ts`. Các đường dẫn `src/` ở mục này tính từ
+`services/learning-service/`.
+
+**Phát hiện khi kiểm thử trước push:** image `certificate-names-20261202`
+còn Reports cũ. Course trả đủ 100 người ~782ms; Learning đọc 20 người mất
+17.616ms, 100 người quá 45s, Gateway trả 504 sau 8s. So sánh AST xác nhận
+thiếu `reportingProgressBatch`/`reportingEvidence` trên image, dù source nhánh
+đã có logic này. Không phải lỗi phân trang hoặc thiếu dữ liệu mới.
+
+Đã ghép đúng 8 method của ba class Reports/Progress/Mastery, giữ mọi method
+khác; helper report-evidence đã giống source nên không đổi. Không thay DB,
+luật hoàn thành/mastery, dữ liệu mẫu, Course hoặc các bản vá Dashboard/PDF/tên.
+Image `lms-learning:reports-batch-20261202` kế thừa bản certificate-names;
+7 container healthy, 6 container khác giữ nguyên ID. Rollback:
+`/opt/lms-backend/hotfixes/learning-reports-batch-20261202/rollback.yml`.
+
+**Ví dụ:** giảng viên xuất 105 học viên. Trước đây server tính riêng 100
+người ở trang đầu nên hết thời gian. Nay lấy bằng chứng theo một nhóm trong
+cùng snapshot database, tính vẫn cùng luật; hai trang trả 100+5 người đủ,
+không có mã trùng. Các snapshot Course vẫn theo contentVersion ghi danh.
+
+**Đã xác nhận:** 23/23 API check qua Gateway trong máy chủ; trang 100 ~2,9s,
+trang 5 ~2,4s, detail ~2,85s, thống kê ~3,3s, kỹ năng yếu ~3,1s. Thống kê
+khớp dữ liệu 105 dòng, tỷ lệ yếu khớp mẫu số người đủ bằng chứng. Ba quiz thử
+đúng tên/lượt/phân bố. CERT list 25 bản có tên, verify ba trạng thái đúng,
+REVOKED download 409, PDF giữ nguyên hash. Dashboard ba lần trả 200.
+Build Contracts/Learning và 22/22 mock HTTP đạt. Chưa chạy lại PostgreSQL E2E
+toàn bộ trong lượt này; không coi mock là hệ thống thật.
+
+**Kết luận chức năng FE:** xem bảng đầy đủ PRG/INS/CERT trong WORK.md repo FE.
+96 test FE đạt; bộ CSV dùng capture mới xuất đủ 105 người. Production build
+FE còn bị tải font Google; browser chat không khả dụng để rà UI mới; FE chưa
+deploy và QR đã cấp vẫn trỏ API. Bản vá server phải được giữ trong lần phát
+hành chính thức từ source Learning, tránh CD dùng image nền cũ làm mất batch.
+Bằng chứng: `D:/lms/learning-fe-checks/2026-12-02/final-learning-push/`.
+
 ## Cập nhật khi làm thêm chức năng
 
 Khi bắt đầu, ghi mã và tên chức năng theo Function List. Khi kết thúc, cập nhật trạng thái và ghi rõ phạm vi đã hoàn thành. Nếu đang làm dở, ghi phần đã chạy và phần còn thiếu. Đặt vị trí thư mục, file ngay dưới tên chức năng, rồi bổ sung công dụng, cách xử lý, API hoặc event và ví dụ có kết quả mong đợi. Thêm một ví dụ ngắn mô tả người dùng làm gì và thấy gì, bằng lời dễ hiểu cho người không đọc code. Đính kèm link test và ghi môi trường đã chạy, gồm dịch vụ thật và phần dùng giả lập.

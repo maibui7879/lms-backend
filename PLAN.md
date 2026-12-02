@@ -2,6 +2,15 @@
 
 Cập nhật ngày **16/11/2026** cho nhánh `feat/learning/progress`. Mã và phạm vi nghiệp vụ bám Function List. Đặc tả kỹ thuật lấy từ [contract chung](packages/contracts/README.md) và [lộ trình Learning](services/learning-service/README.md#mục-tiêu-và-cách-thực-hiện). Xem [WORK.md](WORK.md) để tra file, API và chức năng đang chạy.
 
+## CERT-02 — mẫu PDF dọc theo Figma, ngày 02/12/2026
+
+Đã được chủ dự án phê duyệt sửa mẫu cho chứng chỉ cấp mới, cập nhật riêng
+Learning và cấp thử. Renderer mới A4 dọc có watermark, QR và font tiếng Việt;
+PDF đã lưu giữ nguyên. Đã triển khai riêng một file renderer trên image
+Dashboard đang chạy; cấp thử qua API, gửi lặp cùng key, tải/xác minh QR đạt,
+file cũ giữ nguyên bytes. Source trên `feat/learning/progress` chưa commit/
+push trong lượt này. Xem WORK.md mục CERT-02 ngày 02/12/2026.
+
 ## PRG-05 — xử lý 504 Dashboard, ngày 02/12/2026
 
 Đã đổi tổng hợp từng khóa tuần tự sang đọc cấu trúc đúng phiên bản với tối đa
@@ -198,6 +207,19 @@ Nguồn là `packages/contracts/docs/learning-migration-guide.md` trên main, đ
 - [Contract dữ liệu điểm](packages/contracts/src/internal/integration.ts) có `GradedAssessmentSummary` cho từng lượt làm và `LearnerAssessmentSummary` cho kết quả tổng hợp. Kiểm thử với [fixture Course và Quiz](services/learning-service/test/fixtures/learning-providers.mock.json).
 
 ## Cách theo dõi mỗi chức năng
+
+**Bàn giao 02/12/2026:** đã đối chiếu các chức năng của ba màn Learning trong
+WORK của FE; bổ sung CERT-02 mẫu dọc/CERT-03 tên snapshot vào commit. Khi test
+server, phát hiện Reports batch có trong source nhưng chưa có trên image;
+đã áp dụng riêng Learning và kiểm tra lại 23 API, CSV đủ 105 người. Giữ đúng
+nhánh Learning; không commit env/AI/Dockerfile ngoài phạm vi. Theo dõi riêng
+việc build/deploy FE, hình thức bảng quiz Figma và URL QR công khai ở WORK FE.
+
+**CERT-03, 02/12/2026:** đã trả `courseTitle` snapshot trong CertificateData
+và cập nhật riêng Learning trên server; FE dùng tên thay mã khóa. Đã xác nhận
+25/25 bản có tên và PDF đã lưu giữ nguyên. Contract nguồn/schema/OpenAPI đã
+thêm trường optional, không migration DB. Source chưa commit/push; cần đưa
+vào phát hành chính thức cùng mẫu PDF dọc. Chi tiết và bằng chứng ở WORK.md.
 
 1. Khi bắt đầu, ghi mã, tên và phạm vi đang làm.
 2. Sau khi code, chạy test phù hợp. Dùng mock khi phụ thuộc service đồng đội và ghi rõ phần nào đã dùng PostgreSQL, RabbitMQ hoặc service thật.

@@ -210,6 +210,8 @@ export type CertificateStatus = 'ACTIVE' | 'SUPERSEDED' | 'REVOKED';
 export interface CertificateData {
   id: Uuid;
   courseId: Uuid;
+  /** Course title stored when issued. Optional for compatibility with older Learning deployments. */
+  courseTitle?: string;
   userId: Uuid;
   enrollmentId: Uuid;
   contentVersion: number;
