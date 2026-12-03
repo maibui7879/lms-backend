@@ -10,6 +10,8 @@ import type {
   CourseData,
   CourseOutlineData,
   CourseReviewData,
+  MyCourseReviewData,
+  MyCourseReviewQuery,
   PageData,
   PageQuery,
   CourseRevisionData,
@@ -586,6 +588,48 @@ export class CourseRevisionsService {
       return review;
     });
     return reviewData(saved);
+  }
+
+  async listMyReviews(
+    query: MyCourseReviewQuery,
+    user: AuthUser,
+  ): Promise<PageData<MyCourseReviewData>> {
+    this.requireAdmin(user);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const [rows, total] = await this.reviews.findAndCount({
+      where: {
+        reviewedBy: user.id,
+        ...(query.decision ? { decision: query.decision } : {}),
+      },
+      order: { reviewedAt: 'DESC', id: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+    const ids = [...new Set(rows.map((row) => row.courseId))];
+    const courses = ids.length
+      ? await this.courses.findBy({ id: In(ids) })
+      : [];
+    const byId = new Map(courses.map((course) => [course.id, course]));
+    return {
+      items: rows.map((row) => {
+        const course = byId.get(row.courseId);
+        return {
+          ...reviewData(row),
+          course: course
+            ? {
+                title: course.title,
+                thumbnailUrl: course.thumbnailUrl,
+                instructorId: course.instructorId,
+                status: course.status,
+              }
+            : null,
+        };
+      }),
+      page,
+      limit,
+      total,
+    };
   }
 
   async listReviews(

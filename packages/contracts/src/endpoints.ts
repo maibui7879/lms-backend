@@ -481,6 +481,19 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 200,
   },
   {
+    operationId: 'listMyCourseReviews',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/admin/courses/my-reviews',
+    access: 'ADMIN',
+    description:
+      'Paginated review decisions made by the authenticated admin, optionally filtered by decision.',
+    query: 'MyCourseReviewQuery',
+    response: 'MyCourseReviewData',
+    list: true,
+    success: 200,
+  },
+  {
     operationId: 'reviewCourse',
     service: 'course',
     method: 'post',

@@ -106,6 +106,32 @@
   {
     "service": "course",
     "method": "get",
+    "path": "/api/v1/admin/courses/my-reviews",
+    "access": "ADMIN",
+    "operationId": "course_CourseRevisionsController_myReviews",
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "number"
+        },
+        "limit": {
+          "type": "number"
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "APPROVE",
+            "REJECT"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "service": "course",
+    "method": "get",
     "path": "/api/v1/admin/courses/review-queue",
     "access": "ADMIN",
     "operationId": "course_CourseRevisionsController_reviewQueue",

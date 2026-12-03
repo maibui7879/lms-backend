@@ -142,6 +142,8 @@ export interface SchemaTypes {
   MigrationPolicy: Contracts.MigrationPolicy;
   ModerateCourseRequest: Contracts.ModerateCourseRequest;
   MutationHeaders: Contracts.MutationHeaders;
+  MyCourseReviewData: Contracts.MyCourseReviewData;
+  MyCourseReviewQuery: Contracts.MyCourseReviewQuery;
   NotificationAdministratorsData: Contracts.NotificationAdministratorsData;
   NotificationCreatedPayload: Contracts.NotificationCreatedPayload;
   NotificationQuery: Contracts.NotificationQuery;

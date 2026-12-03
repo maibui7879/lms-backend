@@ -4,6 +4,7 @@ import { ContractValidationError, parseContract } from '@lms/contracts';
 import type {
   CreateCourseRevisionRequest,
   PageQuery,
+  MyCourseReviewQuery,
   ReviewCourseRevisionRequest,
   ReviewCourseRequest,
   VersionRequest,
@@ -47,6 +48,32 @@ export class ReviewQueueQueryPipe implements PipeTransform<unknown, PageQuery> {
     } catch (error) {
       return validationError(error);
     }
+  }
+}
+export class MyCourseReviewQueryPipe implements PipeTransform<
+  unknown,
+  MyCourseReviewQuery
+> {
+  transform(value: unknown): MyCourseReviewQuery {
+    const input =
+      value && typeof value === 'object'
+        ? (value as Record<string, unknown>)
+        : {};
+    const { decision, ...pagination } = input;
+    if (
+      decision !== undefined &&
+      decision !== 'APPROVE' &&
+      decision !== 'REJECT'
+    ) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'decision must be APPROVE or REJECT',
+      });
+    }
+    return {
+      ...new ReviewQueueQueryPipe().transform(pagination),
+      ...(decision ? { decision } : {}),
+    };
   }
 }
 

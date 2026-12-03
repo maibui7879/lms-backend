@@ -9613,6 +9613,162 @@
         ],
         "additionalProperties": false
       },
+      "MyCourseReviewData": {
+        "type": "object",
+        "properties": {
+          "course": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "thumbnailUrl": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "format": "uri"
+                      }
+                    ]
+                  },
+                  "instructorId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "DRAFT"
+                      },
+                      {
+                        "type": "string",
+                        "const": "IN_REVIEW"
+                      },
+                      {
+                        "type": "string",
+                        "const": "PUBLISHED"
+                      },
+                      {
+                        "type": "string",
+                        "const": "REJECTED"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "title",
+                  "thumbnailUrl",
+                  "instructorId",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "APPROVE"
+              },
+              {
+                "type": "string",
+                "const": "REJECT"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "PUBLISHED"
+              },
+              {
+                "type": "string",
+                "const": "REJECTED"
+              }
+            ]
+          },
+          "reviewedBy": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rejectionReason": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "course",
+          "id",
+          "courseId",
+          "decision",
+          "status",
+          "reviewedBy",
+          "reviewedAt",
+          "rejectionReason",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "MyCourseReviewQuery": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "APPROVE"
+              },
+              {
+                "type": "string",
+                "const": "REJECT"
+              }
+            ]
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
       "NotificationAdministratorsData": {
         "type": "object",
         "properties": {
