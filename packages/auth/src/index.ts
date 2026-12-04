@@ -5,6 +5,14 @@ import ids from '@lms/contracts/fixtures/ids.json';
 
 export type MockUserName = keyof typeof ids.users;
 
+/** Learner capabilities are additive; this never grants authoring/admin rights. */
+export function canLearn(user: Pick<AuthUser, 'role' | 'status'>): boolean {
+  return (
+    user.status === 'ACTIVE' &&
+    ['STUDENT', 'INSTRUCTOR', 'ADMIN'].includes(user.role)
+  );
+}
+
 export interface AuthenticatedRequest {
   headers: Record<string, string | string[] | undefined>;
   user?: AuthUser;

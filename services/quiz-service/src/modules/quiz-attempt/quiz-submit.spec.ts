@@ -100,15 +100,68 @@ function fixture() {
               : undefined,
     transaction: (fn: (manager: unknown) => Promise<unknown>) => fn(manager),
   };
+  const course = {
+    requireLearnerCourseAccess: jest.fn().mockResolvedValue({ allowed: true }),
+  };
   const service = new QuizAttemptService(
     { manager } as never,
-    {} as never,
+    course as never,
     {} as never,
   );
-  return { service, attempt, answer, attempts, savedEvents, storedKeys };
+  return {
+    service,
+    attempt,
+    answer,
+    attempts,
+    savedEvents,
+    storedKeys,
+    course,
+  };
 }
 
 describe('submit attempt', () => {
+  it.each(['INSTRUCTOR', 'ADMIN'] as const)(
+    'allows the same attempt owner to submit after role becomes %s',
+    async (role) => {
+      const f = fixture();
+      const result = await f.service.submit(
+        f.attempt.id,
+        { expectedRevision: 1 },
+        'promoted',
+        { ...owner, role },
+        'request',
+      );
+      expect(result.data.attemptId).toBe(f.attempt.id);
+      expect(f.savedEvents).toHaveLength(1);
+      expect(f.course.requireLearnerCourseAccess).toHaveBeenCalledWith(
+        f.attempt.courseId,
+        owner.id,
+        { requestId: 'request' },
+        f.attempt.startedAt,
+      );
+    },
+  );
+  it.each(['cancelled', 'suspended', 'legacy self-enrollment'])(
+    'does not grade when the access gate rejects %s',
+    async () => {
+      const f = fixture();
+      f.course.requireLearnerCourseAccess.mockRejectedValueOnce(
+        new Error('Course access revoked'),
+      );
+      await expect(
+        f.service.submit(
+          f.attempt.id,
+          { expectedRevision: 1 },
+          'revoked',
+          owner,
+          'request',
+        ),
+      ).rejects.toThrow('Course access revoked');
+      expect(f.savedEvents).toHaveLength(0);
+      expect(f.attempts.save).not.toHaveBeenCalled();
+      expect(f.storedKeys).toHaveLength(0);
+    },
+  );
   it('grades saved answers once and replays the same response for the same key', async () => {
     const f = fixture();
     const first = await f.service.submit(

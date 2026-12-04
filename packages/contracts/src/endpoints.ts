@@ -10,6 +10,8 @@ export interface EndpointContract {
     | 'PUBLIC'
     | 'AUTHENTICATED'
     | 'STUDENT'
+    /** Active STUDENT, INSTRUCTOR or ADMIN; enrollment rules still apply. */
+    | 'LEARNER'
     | 'ADMIN'
     | 'INSTRUCTOR'
     | 'COURSE_OWNER'
@@ -848,7 +850,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     service: 'course',
     method: 'post',
     path: '/api/v1/courses/{id}/enrollments',
-    access: 'STUDENT',
+    access: 'LEARNER',
     description:
       'Chỉ ghi danh course PUBLISHED. Nếu learner đã có enrollment ACTIVE hoặc COMPLETED thì trả ALREADY_ENROLLED; nếu enrollment cũ là CANCELLED thì tạo enrollment mới, pin contentVersion hiện tại và dùng enrolledAt làm mốc bắt đầu phiên học mới.',
     request: 'CreateEnrollmentRequest',
@@ -1086,7 +1088,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     service: 'quiz',
     method: 'post',
     path: '/api/v1/quizzes/{id}/attempts',
-    access: 'STUDENT',
+    access: 'LEARNER',
     description:
       'Bắt đầu một attempt cho quiz PUBLISHED khi learner có enrollment/access hợp lệ, đã hoàn thành nội dung bắt buộc trước đó và chưa vượt maxAttempts; server tạo snapshot câu hỏi, policy và version trong cùng transaction.',
     request: 'StartAttemptRequest',
@@ -1312,6 +1314,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     access: 'AUTHENTICATED',
     description:
       'Học viên đã ghi danh xem kỹ năng đang dùng. Chủ khóa hoặc Admin xem cả kỹ năng đã ngừng dùng.',
+    query: 'CourseSkillsQuery',
     response: 'CourseSkillsData',
     success: 200,
   },

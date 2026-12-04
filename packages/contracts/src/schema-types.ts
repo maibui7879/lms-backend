@@ -73,6 +73,7 @@ export interface SchemaTypes {
   CourseSkillPrerequisites: Contracts.CourseSkillPrerequisites;
   CourseSkillStatus: Contracts.CourseSkillStatus;
   CourseSkillsData: Contracts.CourseSkillsData;
+  CourseSkillsQuery: Contracts.CourseSkillsQuery;
   CourseStatus: Contracts.CourseStatus;
   CreateChapterRequest: Contracts.CreateChapterRequest;
   CreateCourseReportRequest: Contracts.CreateCourseReportRequest;

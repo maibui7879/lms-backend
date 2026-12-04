@@ -44,7 +44,12 @@ export class CourseSkillsController {
     @Headers('authorization') authorization: string,
     @Res({ passthrough: true }) response: Response,
   ) {
-    if (Object.keys(query).length)
+    if (
+      Object.keys(query).some((key) => key !== 'view') ||
+      (query.view !== undefined &&
+        query.view !== 'LEARNING' &&
+        query.view !== 'MANAGEMENT')
+    )
       throw apiError('VALIDATION_ERROR', 'Unexpected query parameters');
     const context = {
       userId: user.id,
@@ -56,6 +61,7 @@ export class CourseSkillsController {
         validateRequest('Uuid', id).toLowerCase(),
         user,
         context,
+        query.view as 'LEARNING' | 'MANAGEMENT' | undefined,
       ),
       meta: { requestId: context.requestId },
     };

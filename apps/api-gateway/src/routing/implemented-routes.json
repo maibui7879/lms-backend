@@ -1096,6 +1096,16 @@
     "querySchema": {
       "type": "object",
       "properties": {
+        "view": {
+          "type": "string",
+          "enum": [
+            "LEARNING",
+            "MANAGEMENT"
+          ]
+        },
+        "lessonId": {
+          "type": "string"
+        },
         "page": {
           "type": "number"
         },
@@ -1639,7 +1649,19 @@
     "path": "/api/v1/learning/courses/{id}/skills",
     "access": "AUTHENTICATED",
     "operationId": "learning_CourseSkillsController_list",
-    "success": 200
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "enum": [
+            "LEARNING",
+            "MANAGEMENT"
+          ]
+        }
+      }
+    }
   },
   {
     "service": "learning",

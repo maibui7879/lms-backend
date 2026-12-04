@@ -319,12 +319,20 @@ export interface DiscussionData {
   updatedAt: string;
 }
 export interface CreateDiscussionRequest {
+  /** Selects a read/write context, never grants management privileges. */
+  view?: 'LEARNING' | 'MANAGEMENT';
   body: string;
   lessonId?: Uuid;
   parentId?: Uuid;
 }
 export interface DiscussionQuery extends PageQuery {
+  /** LEARNING requires enrollment; MANAGEMENT requires owner/admin access. */
+  view?: 'LEARNING' | 'MANAGEMENT';
   lessonId?: Uuid;
+}
+export interface CourseSkillsQuery {
+  /** Staff default to authorized management; use LEARNING for enrolled skills. */
+  view?: 'LEARNING' | 'MANAGEMENT';
 }
 export interface UpdateDiscussionRequest extends VersionRequest {
   body: string;

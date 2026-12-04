@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { canLearn } from '@lms/auth';
 import type {
   AuthUser,
   PageData,
@@ -43,8 +44,8 @@ export class RecommendationsService {
     context: CourseRequestContext,
     { page, limit }: Required<PageQuery>,
   ): Promise<PageData<RecommendationData>> {
-    if (user.role !== 'STUDENT' || user.status !== 'ACTIVE')
-      throw apiError('FORBIDDEN', 'An active student account is required');
+    if (!canLearn(user))
+      throw apiError('FORBIDDEN', 'An active learner account is required');
 
     const candidates: RecommendationCandidate[] = [];
     let now: number | undefined;

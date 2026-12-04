@@ -12,7 +12,7 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
-import { CurrentUser } from '@lms/auth';
+import { canLearn, CurrentUser } from '@lms/auth';
 import { LearningAuthGuard } from '../../common/auth/learning-auth.guard';
 import type { AuthUser } from '@lms/contracts';
 import type { Response } from 'express';
@@ -37,8 +37,8 @@ export class CertificatesController {
     @Headers('authorization') authorization: string,
     @Res({ passthrough: true }) response: Response,
   ) {
-    if (user.role !== 'STUDENT' || user.status !== 'ACTIVE')
-      throw apiError('FORBIDDEN', 'An active student account is required');
+    if (!canLearn(user))
+      throw apiError('FORBIDDEN', 'An active learner account is required');
     if (!key?.trim() || key.length > 128)
       throw apiError(
         'VALIDATION_ERROR',

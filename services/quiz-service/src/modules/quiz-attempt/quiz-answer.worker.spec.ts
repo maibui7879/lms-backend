@@ -87,12 +87,17 @@ describe('save answers', () => {
             : undefined,
       transaction: (fn: (manager: unknown) => Promise<unknown>) => fn(manager),
     };
+    const course = {
+      requireLearnerCourseAccess: jest
+        .fn()
+        .mockResolvedValue({ allowed: true }),
+    };
     const service = new QuizAttemptService(
       { manager } as never,
-      {} as never,
+      course as never,
       {} as never,
     );
-    return { service, row, stored, attempts, answers };
+    return { service, row, stored, attempts, answers, course };
   }
 
   it('replaces all saved choices and increases revision', async () => {
@@ -116,6 +121,21 @@ describe('save answers', () => {
     expect(cleared.answers).toEqual([]);
     expect(f.stored).toHaveLength(0);
     expect(f.row.revision).toBe(2);
+  });
+  it('does not persist a new revision when enrollment was cancelled', async () => {
+    const f = fixture();
+    f.course.requireLearnerCourseAccess.mockRejectedValueOnce(
+      new Error('Enrollment required'),
+    );
+    await expect(
+      f.service.saveAnswers(
+        f.row.id,
+        { expectedRevision: 0, answers: [] },
+        { ...owner, role: 'INSTRUCTOR' },
+      ),
+    ).rejects.toThrow('Enrollment required');
+    expect(f.attempts.save).not.toHaveBeenCalled();
+    expect(f.row.revision).toBe(0);
   });
 
   it('rejects stale, foreign, invalid and expired saves before changing data', async () => {

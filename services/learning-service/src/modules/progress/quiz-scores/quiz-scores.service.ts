@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { canLearn } from '@lms/auth';
 import type { AuthUser, PageQuery } from '@lms/contracts';
 import { apiError } from '../../../common/api-error';
 import { CourseClient } from '../../../integrations/course.client';
@@ -18,8 +19,8 @@ export class QuizScoresService {
     user: AuthUser,
     context: CourseRequestContext,
   ) {
-    if (user.role !== 'STUDENT' || user.status !== 'ACTIVE')
-      throw apiError('FORBIDDEN', 'An active student account is required');
+    if (!canLearn(user))
+      throw apiError('FORBIDDEN', 'An active learner account is required');
 
     for await (const enrollment of this.course.enrollments(context)) {
       if (enrollment.courseId === courseId) {

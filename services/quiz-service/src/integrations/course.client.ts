@@ -18,10 +18,11 @@ export interface CourseRequestContext {
 
 @Injectable()
 export class CourseClient {
-  async requireLearnerQuizAccess(
-    quiz: CreateQuizRequest & { id: string; assessmentVersion: number },
+  async requireLearnerCourseAccess(
+    courseId: string,
     userId: string,
     context: CourseRequestContext,
+    startedAt?: Date,
   ): Promise<Extract<CourseAccessData, { allowed: true }>> {
     const local = ['development', 'test'].includes(process.env.NODE_ENV ?? '');
     const token = local
@@ -36,7 +37,7 @@ export class CourseClient {
         'SERVICE_UNAVAILABLE',
         'Course service credential is not configured',
       );
-    const query = new URLSearchParams({ userId, courseId: quiz.courseId });
+    const query = new URLSearchParams({ userId, courseId });
     const rawAccess = await this.get(
       `/api/v1/internal/courses/access?${query}`,
       {
@@ -64,6 +65,28 @@ export class CourseClient {
         'Course access is required to view this quiz',
       );
     }
+    if (
+      startedAt &&
+      access.enrolledAt &&
+      startedAt.getTime() < Date.parse(access.enrolledAt)
+    )
+      throw this.domainError(
+        'ENROLLMENT_REQUIRED',
+        'Attempt belongs to an earlier enrollment',
+      );
+    return access;
+  }
+
+  async requireLearnerQuizAccess(
+    quiz: CreateQuizRequest & { id: string; assessmentVersion: number },
+    userId: string,
+    context: CourseRequestContext,
+  ): Promise<Extract<CourseAccessData, { allowed: true }>> {
+    const access = await this.requireLearnerCourseAccess(
+      quiz.courseId,
+      userId,
+      context,
+    );
     const outline = this.parseOutline(
       await this.get(
         `/api/v1/courses/${quiz.courseId}/outline`,

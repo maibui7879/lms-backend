@@ -22,6 +22,7 @@ import { Lesson } from '../lessons/entities/lesson.entity';
 import { Discussion } from './discussion.entity';
 import { persistNotificationRequested } from '../notifications/persist-notification-requested';
 import { CourseRevision } from '../course-revisions/entities/course-revision.entity';
+import { canLearn } from '@lms/auth';
 
 @Injectable()
 export class DiscussionsService {
@@ -31,6 +32,7 @@ export class DiscussionsService {
     manager: EntityManager,
     courseId: string,
     user: AuthUser,
+    view?: 'LEARNING' | 'MANAGEMENT',
   ) {
     if (user.status !== 'ACTIVE')
       throw new ForbiddenException('Active account required');
@@ -39,21 +41,53 @@ export class DiscussionsService {
     const owner =
       user.role === 'ADMIN' ||
       (user.role === 'INSTRUCTOR' && course.instructorId === user.id);
-    if (owner) return { owner, contentVersion: course.contentVersion, course };
-    const enrollment =
-      user.role === 'STUDENT'
-        ? await manager.findOneBy(Enrollment, {
-            courseId,
-            userId: user.id,
-            status: In(['ACTIVE', 'COMPLETED']),
-          })
-        : null;
-    if (!enrollment) throw new ForbiddenException('Enrollment required');
-    return { owner, contentVersion: enrollment.contentVersion, course };
+    if (view === 'MANAGEMENT') {
+      if (!owner) throw new ForbiddenException('Course management required');
+      return {
+        owner,
+        learner: false,
+        contentVersion: course.contentVersion,
+        course,
+      };
+    }
+    const enrollment = canLearn(user)
+      ? await manager.findOneBy(Enrollment, {
+          courseId,
+          userId: user.id,
+          status: In(['ACTIVE', 'COMPLETED']),
+        })
+      : null;
+    const learner =
+      Boolean(enrollment) &&
+      course.instructorId.toLowerCase() !== user.id.toLowerCase() &&
+      course.status === 'PUBLISHED' &&
+      course.moderationStatus !== 'SUSPENDED';
+    if (learner && enrollment)
+      return {
+        owner,
+        learner: true,
+        contentVersion: enrollment.contentVersion,
+        course,
+      };
+    if (view === 'LEARNING' || !owner)
+      throw new ForbiddenException(
+        'Valid enrollment in another published course required',
+      );
+    return {
+      owner,
+      learner: false,
+      contentVersion: course.contentVersion,
+      course,
+    };
   }
 
   async list(courseId: string, query: DiscussionQuery, user: AuthUser) {
-    const access = await this.access(this.db.manager, courseId, user);
+    const access = await this.access(
+      this.db.manager,
+      courseId,
+      user,
+      query.view,
+    );
     if (query.lessonId) {
       const lesson = await this.db.manager.findOneBy(Lesson, {
         id: query.lessonId,
@@ -64,7 +98,7 @@ export class DiscussionsService {
           code: 'INVALID_LESSON_RELATION',
           message: 'Lesson must belong to this course',
         });
-      if (!access.owner && lesson.revisionId) {
+      if (access.learner && lesson.revisionId) {
         const revision = await this.db.manager.findOneBy(CourseRevision, {
           id: lesson.revisionId,
           courseId,
@@ -76,7 +110,7 @@ export class DiscussionsService {
             'Lesson is outside enrolled content version',
           );
       } else if (
-        !access.owner &&
+        access.learner &&
         access.contentVersion !== access.course.initialPublishedContentVersion
       ) {
         throw new ForbiddenException(
@@ -104,7 +138,7 @@ export class DiscussionsService {
     user: AuthUser,
   ) {
     return this.db.transaction(async (manager) => {
-      const access = await this.access(manager, courseId, user);
+      const access = await this.access(manager, courseId, user, input.view);
       const lessonId = input.lessonId ?? null;
       if (lessonId) {
         const lesson = await manager.findOneBy(Lesson, {
@@ -117,7 +151,7 @@ export class DiscussionsService {
             message: 'Lesson must belong to this course',
           });
         // A learner can discuss only a lesson in their pinned published snapshot.
-        if (!access.owner && lesson.revisionId) {
+        if (access.learner && lesson.revisionId) {
           const revision = await manager.findOneBy(CourseRevision, {
             id: lesson.revisionId,
             courseId,
@@ -128,7 +162,7 @@ export class DiscussionsService {
             throw new ForbiddenException(
               'Lesson is outside enrolled content version',
             );
-        } else if (!access.owner) {
+        } else if (access.learner) {
           const course = await manager.findOneByOrFail(Course, {
             id: courseId,
           });

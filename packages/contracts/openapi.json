@@ -6863,8 +6863,8 @@
         "tags": [
           "course"
         ],
-        "description": "Role sử dụng: STUDENT. Chỉ ghi danh course PUBLISHED. Nếu learner đã có enrollment ACTIVE hoặc COMPLETED thì trả ALREADY_ENROLLED; nếu enrollment cũ là CANCELLED thì tạo enrollment mới, pin contentVersion hiện tại và dùng enrolledAt làm mốc bắt đầu phiên học mới.",
-        "x-access-policy": "STUDENT",
+        "description": "Role sử dụng: LEARNER. Chỉ ghi danh course PUBLISHED. Nếu learner đã có enrollment ACTIVE hoặc COMPLETED thì trả ALREADY_ENROLLED; nếu enrollment cũ là CANCELLED thì tạo enrollment mới, pin contentVersion hiện tại và dùng enrolledAt làm mốc bắt đầu phiên học mới.",
+        "x-access-policy": "LEARNER",
         "security": [
           {
             "bearerAuth": []
@@ -7541,6 +7541,23 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "LEARNING"
+                },
+                {
+                  "type": "string",
+                  "const": "MANAGEMENT"
+                }
+              ]
             }
           },
           {
@@ -8943,8 +8960,8 @@
         "tags": [
           "quiz"
         ],
-        "description": "Role sử dụng: STUDENT. Bắt đầu một attempt cho quiz PUBLISHED khi learner có enrollment/access hợp lệ, đã hoàn thành nội dung bắt buộc trước đó và chưa vượt maxAttempts; server tạo snapshot câu hỏi, policy và version trong cùng transaction.",
-        "x-access-policy": "STUDENT",
+        "description": "Role sử dụng: LEARNER. Bắt đầu một attempt cho quiz PUBLISHED khi learner có enrollment/access hợp lệ, đã hoàn thành nội dung bắt buộc trước đó và chưa vượt maxAttempts; server tạo snapshot câu hỏi, policy và version trong cùng transaction.",
+        "x-access-policy": "LEARNER",
         "security": [
           {
             "bearerAuth": []
@@ -10837,6 +10854,23 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "LEARNING"
+                },
+                {
+                  "type": "string",
+                  "const": "MANAGEMENT"
+                }
+              ]
             }
           },
           {
@@ -15617,6 +15651,10 @@
               "contentVersion": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "enrolledAt": {
+                "type": "string",
+                "format": "date-time"
               }
             },
             "required": [
@@ -18373,6 +18411,24 @@
         ],
         "additionalProperties": false
       },
+      "CourseSkillsQuery": {
+        "type": "object",
+        "properties": {
+          "view": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "LEARNING"
+              },
+              {
+                "type": "string",
+                "const": "MANAGEMENT"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "CourseSkillStatus": {
         "anyOf": [
           {
@@ -18653,6 +18709,18 @@
       "CreateDiscussionRequest": {
         "type": "object",
         "properties": {
+          "view": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "LEARNING"
+              },
+              {
+                "type": "string",
+                "const": "MANAGEMENT"
+              }
+            ]
+          },
           "body": {
             "type": "string",
             "minLength": 1
@@ -19103,6 +19171,18 @@
       "DiscussionQuery": {
         "type": "object",
         "properties": {
+          "view": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "LEARNING"
+              },
+              {
+                "type": "string",
+                "const": "MANAGEMENT"
+              }
+            ]
+          },
           "lessonId": {
             "type": "string",
             "format": "uuid"
@@ -19361,6 +19441,10 @@
               {
                 "type": "string",
                 "const": "AUTHENTICATED"
+              },
+              {
+                "type": "string",
+                "const": "LEARNER"
               },
               {
                 "type": "string",

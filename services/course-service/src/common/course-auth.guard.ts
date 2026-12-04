@@ -94,9 +94,11 @@ export class CourseAuthGuard implements CanActivate {
         'Identity access check unavailable',
       );
     }
-    if (access.status !== 'ACTIVE' || access.role !== claims.role)
-      throw new ForbiddenException(
-        'Account is inactive or token permissions have changed',
+    if (access.status !== 'ACTIVE')
+      throw new ForbiddenException('Account is inactive');
+    if (access.role !== claims.role)
+      throw new UnauthorizedException(
+        'Token permissions have changed; refresh the session',
       );
     return {
       id: claims.sub,

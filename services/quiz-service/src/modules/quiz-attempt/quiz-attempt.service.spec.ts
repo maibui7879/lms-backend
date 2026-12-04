@@ -91,6 +91,9 @@ function fixture() {
       run(manager),
   };
   const course = {
+    requireLearnerCourseAccess: jest
+      .fn()
+      .mockResolvedValue({ allowed: true, contentVersion: 1 }),
     requireLearnerQuizAccess: jest
       .fn()
       .mockResolvedValue({ allowed: true, contentVersion: 1 }),

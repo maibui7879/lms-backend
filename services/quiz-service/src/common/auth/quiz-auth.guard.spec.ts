@@ -136,10 +136,22 @@ describe('QuizAuthGuard', () => {
       }),
     });
     await expect(guard.canActivate(context)).rejects.toMatchObject({
-      status: 403,
+      status: 401,
     });
     expect(request.user).toBeUndefined();
   });
+  it.each(['INSTRUCTOR', 'ADMIN'])(
+    'accepts a refreshed %s token for the same user',
+    async (role) => {
+      request.headers.authorization = `Bearer ${token({ role })}`;
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({ data: { userId, role, status: 'ACTIVE' } }),
+      });
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(request.user).toMatchObject({ id: userId, role });
+    },
+  );
 
   it('fails closed when Identity cannot be reached', async () => {
     fetchMock.mockRejectedValue(new Error('Identity unavailable'));

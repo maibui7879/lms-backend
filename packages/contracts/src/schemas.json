@@ -1381,6 +1381,10 @@
             "contentVersion": {
               "type": "integer",
               "minimum": 1
+            },
+            "enrolledAt": {
+              "type": "string",
+              "format": "date-time"
             }
           },
           "required": [
@@ -4137,6 +4141,24 @@
       ],
       "additionalProperties": false
     },
+    "CourseSkillsQuery": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "LEARNING"
+            },
+            {
+              "type": "string",
+              "const": "MANAGEMENT"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "CourseSkillStatus": {
       "anyOf": [
         {
@@ -4417,6 +4439,18 @@
     "CreateDiscussionRequest": {
       "type": "object",
       "properties": {
+        "view": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "LEARNING"
+            },
+            {
+              "type": "string",
+              "const": "MANAGEMENT"
+            }
+          ]
+        },
         "body": {
           "type": "string",
           "minLength": 1
@@ -4867,6 +4901,18 @@
     "DiscussionQuery": {
       "type": "object",
       "properties": {
+        "view": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "LEARNING"
+            },
+            {
+              "type": "string",
+              "const": "MANAGEMENT"
+            }
+          ]
+        },
         "lessonId": {
           "type": "string",
           "format": "uuid"
@@ -5125,6 +5171,10 @@
             {
               "type": "string",
               "const": "AUTHENTICATED"
+            },
+            {
+              "type": "string",
+              "const": "LEARNER"
             },
             {
               "type": "string",

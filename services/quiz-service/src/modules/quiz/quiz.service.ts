@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { parseContract } from '@lms/contracts';
+import { canLearn } from '@lms/auth';
 import type {
   AuthUser,
   CreateQuizRequest,
@@ -73,10 +74,10 @@ export class QuizService {
       );
       return data;
     }
-    if (user.role !== 'STUDENT')
+    if (!canLearn(user))
       throw new ForbiddenException({
         code: 'FORBIDDEN',
-        message: 'Course ownership or student enrollment is required',
+        message: 'Course ownership or learner enrollment is required',
         details: {},
       });
     if (quiz.status !== 'PUBLISHED')

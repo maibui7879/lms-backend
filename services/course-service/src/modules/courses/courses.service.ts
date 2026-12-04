@@ -335,16 +335,23 @@ export class CoursesService {
   ): Promise<Pick<Course, 'id' | 'contentVersion' | 'publishedRevisionId'>> {
     const course = await this.repository.findOneBy({ id });
     if (!course) throw new NotFoundException('Course not found');
-    if (user.role === 'ADMIN' || course.instructorId === user.id) return course;
-    if (course.status !== 'PUBLISHED')
+    const manager = user.role === 'ADMIN' || course.instructorId === user.id;
+    // Legacy self-enrollment must not select an old snapshot for authoring.
+    if (course.instructorId.toLowerCase() === user.id.toLowerCase())
+      return course;
+    if (course.status !== 'PUBLISHED') {
+      if (manager) return course;
       throw new ForbiddenException('Enrollment or course ownership required');
+    }
     const enrollment = await this.enrollments.findOneBy({
       courseId: id,
       userId: user.id,
       status: In(['ACTIVE', 'COMPLETED']),
     });
-    if (!enrollment)
+    if (!enrollment) {
+      if (manager) return course;
       throw new ForbiddenException('Enrollment or course ownership required');
+    }
     // Select one complete published snapshot, never mix current and enrolled content.
     const contentVersion = enrollment.contentVersion;
     if (

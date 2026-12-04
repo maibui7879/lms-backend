@@ -25,13 +25,14 @@ export class CertificatesService {
 
   async issue(courseId: string, key: string, context: CourseRequestContext) {
     const receipt = { userId: context.userId, courseId, key };
-    const replay = await this.certificates.replay(receipt);
-    if (replay) return this.withDocument(replay, context);
 
     for await (const { enrollment, course } of this.course.enrolledCourses(
       context,
     )) {
       if (enrollment.courseId !== courseId) continue;
+      await this.course.assertEnrollmentCurrent(enrollment, context);
+      const replay = await this.certificates.replay(receipt);
+      if (replay) return this.withDocument(replay, context);
       const { enrollmentId, enrolledAt, contentVersion } = enrollment;
       const existing = await this.certificates.findVersion(
         context.userId,
@@ -42,6 +43,7 @@ export class CertificatesService {
       const structure = existing
         ? null
         : await this.course.structure(enrollment, context);
+      await this.course.assertEnrollmentCurrent(enrollment, context);
       const certificate = await this.certificates.issue(
         receipt,
         { enrollmentId, enrolledAt, contentVersion, courseTitle: course.title },

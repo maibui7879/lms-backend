@@ -164,7 +164,7 @@ describe('Learning Identity JWT authentication', () => {
   });
   it.each([
     ['inactive', 403],
-    ['changed-role', 403],
+    ['changed-role', 401],
     ['deleted', 401],
     ['wrong-user', 503],
     ['unavailable', 503],

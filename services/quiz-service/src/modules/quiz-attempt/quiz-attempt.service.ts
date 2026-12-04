@@ -9,6 +9,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomInt } from 'node:crypto';
 import { parseContract } from '@lms/contracts';
+import { canLearn } from '@lms/auth';
 import type {
   ApiResponse,
   AttemptQuery,
@@ -26,6 +27,7 @@ import type {
   StartAttemptRequest,
 } from '@lms/contracts';
 import type { Repository } from 'typeorm';
+import { MoreThanOrEqual } from 'typeorm';
 import { IdempotencyKey } from '../../infrastructure/idempotency/idempotency-key.entity';
 import {
   CourseClient,
@@ -185,7 +187,11 @@ export class QuizAttemptService {
     return this.result(attempt);
   }
 
-  async get(id: string, user: AuthUser): Promise<StartAttemptData> {
+  async get(
+    id: string,
+    user: AuthUser,
+    requestId = '',
+  ): Promise<StartAttemptData> {
     const attempt = await this.quizzes.manager
       .getRepository(QuizAttempt)
       .findOneBy({ id });
@@ -201,6 +207,13 @@ export class QuizAttemptService {
         message: 'Only the attempt owner may view this attempt',
         details: {},
       });
+    if (attempt.attemptStatus === 'IN_PROGRESS')
+      await this.course.requireLearnerCourseAccess(
+        attempt.courseId,
+        user.id,
+        { requestId },
+        attempt.startedAt,
+      );
     const saved = await this.quizzes.manager
       .getRepository(AttemptAnswer)
       .findBy({ attemptId: id });
@@ -298,6 +311,18 @@ export class QuizAttemptService {
           details: {},
         });
 
+      await this.course.requireLearnerCourseAccess(
+        attempt.courseId,
+        user.id,
+        { requestId },
+        attempt.startedAt,
+      );
+      if (attempt.expiresAt.getTime() <= Date.now())
+        throw new ConflictException({
+          code: 'ATTEMPT_EXPIRED',
+          message: 'Attempt time has ended',
+          details: {},
+        });
       await gradeAttempt(manager, attempt, 'SUBMITTED', new Date());
       const result = this.result(attempt);
       const response: ApiResponse<QuizResultV2Data> = {
@@ -324,6 +349,7 @@ export class QuizAttemptService {
     id: string,
     body: SaveAnswersRequest,
     user: AuthUser,
+    requestId = '',
   ): Promise<QuizAttemptData> {
     return this.quizzes.manager.transaction(async (manager) => {
       const attempts = manager.getRepository(QuizAttempt);
@@ -410,6 +436,18 @@ export class QuizAttemptService {
             }),
           ),
         );
+      await this.course.requireLearnerCourseAccess(
+        attempt.courseId,
+        user.id,
+        { requestId },
+        attempt.startedAt,
+      );
+      if (attempt.expiresAt.getTime() <= Date.now())
+        throw new ConflictException({
+          code: 'ATTEMPT_EXPIRED',
+          message: 'Attempt time has ended',
+          details: {},
+        });
       attempt.revision += 1;
       await attempts.save(attempt);
       return parseContract('QuizAttemptData', {
@@ -437,10 +475,10 @@ export class QuizAttemptService {
     user: AuthUser,
     context: CourseRequestContext,
   ): Promise<ApiResponse<StartAttemptData>> {
-    if (user.role !== 'STUDENT' || user.status !== 'ACTIVE')
+    if (!canLearn(user))
       throw new ForbiddenException({
         code: 'FORBIDDEN',
-        message: 'An active student account is required',
+        message: 'An active learner account is required',
         details: {},
       });
     const quiz = await this.quizzes.findOneBy({ id });
@@ -463,7 +501,16 @@ export class QuizAttemptService {
         userId: user.id,
         operation: 'startAttempt',
       });
-    if (previous) return this.replay(previous, id);
+    if (previous) {
+      const replay = this.replay(previous, id);
+      await this.course.requireLearnerCourseAccess(
+        quiz.courseId,
+        user.id,
+        context,
+        new Date(replay.data.startedAt),
+      );
+      return replay;
+    }
     const quizData: QuizData = {
       id: quiz.id,
       courseId: quiz.courseId,
@@ -510,13 +557,25 @@ export class QuizAttemptService {
         userId: user.id,
         operation: 'startAttempt',
       });
-      if (savedKey) return this.replay(savedKey, id);
+      if (savedKey) {
+        const replay = this.replay(savedKey, id);
+        await this.course.requireLearnerCourseAccess(
+          quiz.courseId,
+          user.id,
+          context,
+          new Date(replay.data.startedAt),
+        );
+        return replay;
+      }
       const attempts = manager.getRepository(QuizAttempt);
       const active = await attempts.findOneBy({
         quizId: id,
         userId: user.id,
         assessmentVersion: quiz.assessmentVersion,
         attemptStatus: 'IN_PROGRESS',
+        ...(access.enrolledAt
+          ? { startedAt: MoreThanOrEqual(new Date(access.enrolledAt)) }
+          : {}),
       });
       let attempt = active;
       if (attempt && attempt.expiresAt.getTime() <= Date.now())

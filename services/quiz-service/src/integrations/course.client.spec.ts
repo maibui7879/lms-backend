@@ -62,6 +62,32 @@ describe('CourseClient', () => {
     authorization: 'Bearer user.jwt.token',
     requestId: 'request-123',
   };
+  it('rejects attempts started before the current enrollment', async () => {
+    process.env.NODE_ENV = 'test';
+    process.env.COURSE_SERVICE_TOKEN = 'test-internal-course-token';
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: {
+            allowed: true,
+            enrollmentId: chapterId,
+            contentVersion: 1,
+            enrolledAt: '2026-12-04T00:00:00.000Z',
+          },
+          meta: { requestId: 'test-access-check' },
+        }),
+        { status: 200 },
+      ),
+    );
+    await expect(
+      new CourseClient().requireLearnerCourseAccess(
+        courseId,
+        lessonId,
+        context,
+        new Date('2026-12-03T00:00:00Z'),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'ENROLLMENT_REQUIRED' } });
+  });
   const reviewsResponse = () =>
     new Response(
       JSON.stringify({

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, HttpException } from '@nestjs/common';
+import { canLearn } from '@lms/auth';
 import type {
   AuthUser,
   CourseSkillData,
@@ -31,8 +32,30 @@ export class CourseSkillsService {
     private readonly skills: CourseSkillsRepository,
   ) {}
 
-  async list(courseId: string, user: AuthUser, context: CourseRequestContext) {
-    if (user.role === 'STUDENT' && user.status === 'ACTIVE') {
+  async list(
+    courseId: string,
+    user: AuthUser,
+    context: CourseRequestContext,
+    view?: 'LEARNING' | 'MANAGEMENT',
+  ) {
+    if (view !== 'LEARNING' && user.role !== 'STUDENT') {
+      try {
+        await this.requireManager(courseId, user, context);
+        return {
+          skills: (await this.skills.list(courseId, false)).map(skillData),
+        };
+      } catch (error) {
+        if (
+          view === 'MANAGEMENT' ||
+          !(error instanceof HttpException) ||
+          error.getStatus() !== 403
+        )
+          throw error;
+      }
+    } else if (view === 'MANAGEMENT') {
+      throw apiError('FORBIDDEN', 'Course management is required');
+    }
+    if (canLearn(user)) {
       for await (const enrollment of this.course.enrollments(context)) {
         if (
           enrollment.courseId.toLowerCase() === courseId &&
@@ -47,8 +70,7 @@ export class CourseSkillsService {
       throw apiError('ENROLLMENT_REQUIRED', 'Course access is required');
     }
 
-    await this.requireManager(courseId, user, context);
-    return { skills: (await this.skills.list(courseId, false)).map(skillData) };
+    throw apiError('FORBIDDEN', 'An active learner account is required');
   }
 
   async create(
