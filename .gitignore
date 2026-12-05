@@ -11,3 +11,6 @@ coverage/
 =======
 .cache/
 >>>>>>> main
+
+# Local AI agent instructions
+AGENTS.md
