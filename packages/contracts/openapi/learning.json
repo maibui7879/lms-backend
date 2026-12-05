@@ -9174,6 +9174,100 @@
         },
         "additionalProperties": false
       },
+      "InstructorQuizListItemData": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "chapterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lessonId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "uuid"
+              }
+            ]
+          },
+          "questionCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "DRAFT"
+              },
+              {
+                "type": "string",
+                "const": "PUBLISHED"
+              },
+              {
+                "type": "string",
+                "const": "ARCHIVED"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/QuizPolicy"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "courseId",
+          "chapterId",
+          "lessonId",
+          "questionCount",
+          "status",
+          "createdAt",
+          "policy"
+        ],
+        "additionalProperties": false
+      },
+      "InstructorQuizQuery": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "string"
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
       "IsoDateTime": {
         "type": "string",
         "format": "date-time"

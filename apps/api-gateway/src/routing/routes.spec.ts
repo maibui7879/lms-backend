@@ -1,6 +1,14 @@
 import { resolveRoute, gatewayRoutes } from './routes';
 
 describe('resolveRoute', () => {
+  it('routes the authenticated Quiz management list before the quiz id route', () => {
+    expect(resolveRoute('GET', '/api/v1/quizzes/mine')).toEqual({
+      service: 'quiz',
+      // Gateway authenticates; QuizService enforces the instructor role and ownership.
+      access: 'AUTHENTICATED',
+    });
+  });
+
   it('protects report submission and personal history, and reserves report review for admins', () => {
     for (const [method, path] of [
       ['POST', '/api/v1/courses/id/reports'],

@@ -105,6 +105,104 @@ describe('CourseClient', () => {
       { status },
     );
 
+  const ownedCourse = (id = courseId, instructorId = courseId) => ({
+    id,
+    instructorId,
+    title: 'Course',
+    description: '',
+    thumbnailUrl: null,
+    status: 'DRAFT',
+    moderationStatus: 'ACTIVE',
+    version: 1,
+    contentVersion: 1,
+    createdAt: '2026-12-05T00:00:00.000Z',
+    updatedAt: '2026-12-05T00:00:00.000Z',
+  });
+
+  it('loads every page of owned courses using the authenticated user credentials', async () => {
+    const courses = Array.from({ length: 101 }, (_, index) =>
+      ownedCourse(
+        `11111111-1111-4111-8111-${String(index + 1).padStart(12, '0')}`,
+      ),
+    );
+    fetchMock
+      .mockResolvedValueOnce(
+        outlineResponse({
+          items: courses.slice(0, 100),
+          page: 1,
+          limit: 100,
+          total: 101,
+        }),
+      )
+      .mockResolvedValueOnce(
+        outlineResponse({
+          items: courses.slice(100),
+          page: 2,
+          limit: 100,
+          total: 101,
+        }),
+      );
+    await expect(
+      new CourseClient().managedCourseIds(courseId, context),
+    ).resolves.toEqual(courses.map((course) => course.id));
+    expect(String(fetchMock.mock.calls[1][0])).toBe(
+      'http://course.test/api/v1/instructor/courses?page=2&limit=100',
+    );
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({
+      Authorization: context.authorization,
+      'X-Request-Id': context.requestId,
+    });
+  });
+
+  it('checks a course filter through the instructor ownership endpoint', async () => {
+    fetchMock.mockResolvedValueOnce(outlineResponse(ownedCourse()));
+    await expect(
+      new CourseClient().managedCourseIds(courseId, context, courseId),
+    ).resolves.toEqual([courseId]);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      `http://course.test/api/v1/instructor/courses/${courseId}`,
+    );
+  });
+
+  it('propagates a rejected course filter without returning quiz access', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 403 }));
+    await expect(
+      new CourseClient().managedCourseIds(courseId, context, courseId),
+    ).rejects.toMatchObject({ response: { code: 'NOT_COURSE_OWNER' } });
+  });
+
+  it('rejects unexpected course owners in an upstream response', async () => {
+    fetchMock.mockResolvedValueOnce(
+      outlineResponse({
+        items: [ownedCourse(courseId, chapterId)],
+        page: 1,
+        limit: 100,
+        total: 1,
+      }),
+    );
+    await expect(
+      new CourseClient().managedCourseIds(courseId, context),
+    ).rejects.toMatchObject({ response: { code: 'SERVICE_UNAVAILABLE' } });
+  });
+
+  it('returns no course ids for an instructor without courses', async () => {
+    fetchMock.mockResolvedValueOnce(
+      outlineResponse({ items: [], page: 1, limit: 100, total: 0 }),
+    );
+    await expect(
+      new CourseClient().managedCourseIds(courseId, context),
+    ).resolves.toEqual([]);
+  });
+
+  it('rejects malformed course pagination rather than widening access', async () => {
+    fetchMock.mockResolvedValueOnce(
+      outlineResponse({ items: [], page: 1, limit: 100, total: 1 }),
+    );
+    await expect(
+      new CourseClient().managedCourseIds(courseId, context),
+    ).rejects.toMatchObject({ response: { code: 'SERVICE_UNAVAILABLE' } });
+  });
+
   const revision = (status = 'DRAFT', cid = courseId) => ({
     id: revisionId,
     courseId: cid,
