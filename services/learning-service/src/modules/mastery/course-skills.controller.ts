@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '@lms/auth';
 import { LearningAuthGuard } from '../../common/auth/learning-auth.guard';
-import type { AuthUser } from '@lms/contracts';
+import type { AuthUser, CourseSkillsQuery } from '@lms/contracts';
 import type { Response } from 'express';
 import { ApiExceptionFilter, apiError } from '../../common/api-error';
 import { requestId } from '../../common/request-context';
@@ -39,7 +39,7 @@ export class CourseSkillsController {
   @Get()
   async list(
     @Param('id') id: string,
-    @Query() query: Record<string, unknown>,
+    @Query() query: CourseSkillsQuery,
     @CurrentUser() user: AuthUser,
     @Headers('authorization') authorization: string,
     @Res({ passthrough: true }) response: Response,

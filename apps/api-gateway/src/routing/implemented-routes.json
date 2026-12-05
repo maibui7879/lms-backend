@@ -113,18 +113,18 @@
     "querySchema": {
       "type": "object",
       "properties": {
-        "page": {
-          "type": "number"
-        },
-        "limit": {
-          "type": "number"
-        },
         "decision": {
           "type": "string",
           "enum": [
             "APPROVE",
             "REJECT"
           ]
+        },
+        "page": {
+          "type": "number"
+        },
+        "limit": {
+          "type": "number"
         }
       }
     }
