@@ -172,6 +172,7 @@ export class CertificatesService {
       id,
       userId,
       courseId,
+      courseTitle: certificate.courseTitle,
       enrollmentId,
       contentVersion,
       status,

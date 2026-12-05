@@ -43,19 +43,18 @@ export class DashboardController {
       authorization,
       requestId: requestId(response),
     };
-    const courses: LearningDashboardData['courses'] = [];
-    const recentQuizzes: LearningDashboardData['recentQuizzes'] = [];
+    const enrolled = [];
     for await (const { enrollment, course } of this.course.enrolledCourses(
       context,
     )) {
-      const entry = await this.progress.dashboardCourse(
-        enrollment,
-        course.title,
-        context,
-      );
-      courses.push(entry.course);
-      recentQuizzes.push(...entry.recentQuizzes);
+      enrolled.push({ enrollment, title: course.title });
     }
+    const entries = await this.progress.dashboardCoursesBatch(
+      enrolled,
+      context,
+    );
+    const courses = entries.map((entry) => entry.course);
+    const recentQuizzes = entries.flatMap((entry) => entry.recentQuizzes);
 
     courses.sort(
       (a, b) =>

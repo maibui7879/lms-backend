@@ -20,6 +20,11 @@ import { LessonCompletionsRepository } from '../src/modules/progress/repositorie
 import { LearningResumeRepository } from '../src/modules/progress/repositories/learning-resume.repository';
 import { CourseItemMigrationsRepository } from '../src/modules/progress/repositories/course-item-migrations.repository';
 import providers from './fixtures/learning-providers.mock.json';
+import { LearningDatabase } from '../src/database/learning-database';
+import { LearningResume } from '../src/modules/progress/entities/learning-resume.entity';
+import { ItemCompletion as ItemCompletionEntity } from '../src/modules/progress/entities/item-completion.entity';
+import { LessonCompletion as LessonCompletionEntity } from '../src/modules/progress/entities/lesson-completion.entity';
+import { AssessmentAttempt as AssessmentAttemptEntity } from '../src/modules/progress-sync/entities/assessment-attempt.entity';
 
 const enrollment = parseContract(
   'EnrollmentSnapshotData',
@@ -124,6 +129,36 @@ describe('PRG boundary cases through the NestJS APIs', () => {
       })
       .overrideProvider(CourseItemMigrationsRepository)
       .useValue({ list: () => Promise.resolve([]) })
+      .overrideProvider(LearningDatabase)
+      .useValue({
+        readSnapshot: (
+          read: (manager: unknown, asOf: number) => Promise<unknown>,
+        ) =>
+          read(
+            {
+              getRepository: (entity: unknown) => ({
+                find: async () =>
+                  entity === ItemCompletionEntity
+                    ? records
+                    : entity === LessonCompletionEntity
+                      ? finished
+                      : entity === LearningResume && checkpoint
+                        ? [
+                            {
+                              ...checkpoint,
+                              enrollmentId: enrollment.enrollmentId,
+                              enrolledAt: new Date(enrollment.enrolledAt),
+                              updatedAt: new Date(checkpoint.updatedAt),
+                            },
+                          ]
+                        : [],
+                findBy: async () =>
+                  entity === AssessmentAttemptEntity ? attempts : [],
+              }),
+            },
+            Date.now(),
+          ),
+      })
       .compile();
     app = testing.createNestApplication();
     await app.init();

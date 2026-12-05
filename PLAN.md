@@ -2,6 +2,28 @@
 
 Cập nhật ngày **16/11/2026** cho nhánh `feat/learning/progress`. Mã và phạm vi nghiệp vụ bám Function List. Đặc tả kỹ thuật lấy từ [contract chung](packages/contracts/README.md) và [lộ trình Learning](services/learning-service/README.md#mục-tiêu-và-cách-thực-hiện). Xem [WORK.md](WORK.md) để tra file, API và chức năng đang chạy.
 
+## CERT-02 — mẫu PDF dọc theo Figma, ngày 02/12/2026
+
+Đã được chủ dự án phê duyệt sửa mẫu cho chứng chỉ cấp mới, cập nhật riêng
+Learning và cấp thử. Renderer mới A4 dọc có watermark, QR và font tiếng Việt;
+PDF đã lưu giữ nguyên. Đã triển khai riêng một file renderer trên image
+Dashboard đang chạy; cấp thử qua API, gửi lặp cùng key, tải/xác minh QR đạt,
+file cũ giữ nguyên bytes. Source trên `feat/learning/progress` chưa commit/
+push trong lượt này. Xem WORK.md mục CERT-02 ngày 02/12/2026.
+
+## PRG-05 — xử lý 504 Dashboard, ngày 02/12/2026
+
+Đã đổi tổng hợp từng khóa tuần tự sang đọc cấu trúc đúng phiên bản với tối đa
+4 tác vụ song song và đọc bằng chứng cả nhóm trong một snapshot. Không đổi
+contract, policy hoặc luật tính tiến độ. Đã triển khai riêng Learning trên
+máy chủ, 7 container healthy, 6 container khác giữ nguyên. Sau deploy đạt
+31/31 ca API; UI desktop/tablet/mobile tải được, đã đối chiếu Figma 68-3.
+Không tái hiện 504 trong lượt này; còn độ trễ một lượt 11,357 giây và chưa
+kiểm thử tải lớn. Bản sửa nguồn được bàn giao bằng commit `fix(learning):
+PRG-05 fix Dashboard 504 with batched reads` trên nhánh
+`feat/learning/progress`. Cần đưa vào phát hành chính thức để CD không ghi đè bản vá.
+Xem mục PRG-05 ngày 02/12/2026 trong [WORK.md](WORK.md).
+
 ## Ghi danh lại — PRG-01/02/03/05/08, INS và ADP
 
 Đã triển khai tách lượt học từ `enrollmentId`, `contentVersion` và `enrolledAt`. Learning xử lý cả trường hợp bản Course hiện tại trả cùng ID sau khi ghi danh lại và cập nhật mốc bắt đầu. Chạy migration `1794528000014` trước khi bắt đầu bản Learning mới. [Luồng ghi danh lại](WORK.md#tách-tiến-độ-khi-ghi-danh-lại) · [Kiểm thử](services/learning-service/test/TEST_REPORT.md#ghi-danh-lại-giữ-nguyên-id-và-phiên-bản)
@@ -185,6 +207,19 @@ Nguồn là `packages/contracts/docs/learning-migration-guide.md` trên main, đ
 - [Contract dữ liệu điểm](packages/contracts/src/internal/integration.ts) có `GradedAssessmentSummary` cho từng lượt làm và `LearnerAssessmentSummary` cho kết quả tổng hợp. Kiểm thử với [fixture Course và Quiz](services/learning-service/test/fixtures/learning-providers.mock.json).
 
 ## Cách theo dõi mỗi chức năng
+
+**Bàn giao 02/12/2026:** đã đối chiếu các chức năng của ba màn Learning trong
+WORK của FE; bổ sung CERT-02 mẫu dọc/CERT-03 tên snapshot vào commit. Khi test
+server, phát hiện Reports batch có trong source nhưng chưa có trên image;
+đã áp dụng riêng Learning và kiểm tra lại 23 API, CSV đủ 105 người. Giữ đúng
+nhánh Learning; không commit env/AI/Dockerfile ngoài phạm vi. Theo dõi riêng
+việc build/deploy FE, hình thức bảng quiz Figma và URL QR công khai ở WORK FE.
+
+**CERT-03, 02/12/2026:** đã trả `courseTitle` snapshot trong CertificateData
+và cập nhật riêng Learning trên server; FE dùng tên thay mã khóa. Đã xác nhận
+25/25 bản có tên và PDF đã lưu giữ nguyên. Contract nguồn/schema/OpenAPI đã
+thêm trường optional, không migration DB. Source chưa commit/push; cần đưa
+vào phát hành chính thức cùng mẫu PDF dọc. Chi tiết và bằng chứng ở WORK.md.
 
 1. Khi bắt đầu, ghi mã, tên và phạm vi đang làm.
 2. Sau khi code, chạy test phù hợp. Dùng mock khi phụ thuộc service đồng đội và ghi rõ phần nào đã dùng PostgreSQL, RabbitMQ hoặc service thật.

@@ -23,6 +23,8 @@ import type { EntityManager } from 'typeorm';
 import { apiError } from '../../common/api-error';
 import { lockCourseMigration } from '../../database/course-migration-lock';
 import { LearningDatabase } from '../../database/learning-database';
+import { readReportEvidence } from '../../database/report-evidence';
+import { readDashboardEvidence } from '../../database/dashboard-evidence';
 import { CourseClient } from '../../integrations/course.client';
 import type { CourseRequestContext } from '../../integrations/course.client';
 import { AssessmentAttemptsRepository } from '../progress-sync/repositories/assessment-attempts.repository';
@@ -362,6 +364,39 @@ export class ProgressService {
     );
   }
 
+  async reportingProgressBatch(
+    entries: {
+      enrollment: EnrollmentSnapshotData;
+      snapshot: CourseLearningStructure;
+    }[],
+  ) {
+    if (!entries.length) return [];
+    return this.database.readSnapshot(async (manager, asOf) => {
+      const rows = await readReportEvidence(
+        manager,
+        entries.map((e) => e.enrollment),
+        asOf,
+        'progress',
+      );
+      return rows.map(
+        ({ enrollment, migrations, attempts, items, lessons }, index) => {
+          const structure = applyItemMigrations(
+            entries[index]!.snapshot,
+            enrollment,
+            migrations,
+          );
+          const evidence = progressEvidence(structure, items, attempts);
+          return this.summarizeCourseProgress(
+            enrollment,
+            structure,
+            evidence,
+            lessons,
+          );
+        },
+      );
+    });
+  }
+
   async reportingDetail(
     enrollment: EnrollmentSnapshotData,
     snapshot: CourseLearningStructure,
@@ -515,13 +550,81 @@ export class ProgressService {
     course: LearningDashboardCourse;
     recentQuizzes: LearningRecentQuiz[];
   }> {
-    const [
-      { structure, evidence, progress, completedLessons, lessonCompletions },
-      checkpoint,
-    ] = await Promise.all([
+    const [result, checkpoint] = await Promise.all([
       this.loadCourseProgress(enrollment, context),
       this.resumes.find(enrollment),
     ]);
+    return this.dashboardEntry(enrollment, title, result, checkpoint);
+  }
+
+  async dashboardCoursesBatch(
+    entries: { enrollment: EnrollmentSnapshotData; title: string }[],
+    context: CourseRequestContext,
+  ) {
+    if (!entries.length) return [];
+    const structures: CourseLearningStructure[] = [];
+    // Bound Course requests rather than serializing all courses or flooding its pool.
+    for (let offset = 0; offset < entries.length; offset += 4) {
+      structures.push(
+        ...(await Promise.all(
+          entries.slice(offset, offset + 4).map(async ({ enrollment }) => {
+            const structure = await this.course.structure(enrollment, context);
+            if (!this.matchesVersion(enrollment, structure))
+              throw apiError(
+                'CONTENT_VERSION_MISMATCH',
+                'The enrolled course version is unavailable',
+              );
+            return structure;
+          }),
+        )),
+      );
+    }
+    return this.database.readSnapshot(async (manager, asOf) => {
+      const rows = await readDashboardEvidence(
+        manager,
+        entries.map((e) => e.enrollment),
+        asOf,
+      );
+      return rows.map(
+        (
+          { enrollment, migrations, attempts, items, lessons, checkpoint },
+          index,
+        ) => {
+          const structure = applyItemMigrations(
+            structures[index]!,
+            enrollment,
+            migrations,
+          );
+          const evidence = progressEvidence(structure, items, attempts);
+          const result = this.summarizeCourseProgress(
+            enrollment,
+            structure,
+            evidence,
+            lessons,
+          );
+          return this.dashboardEntry(
+            enrollment,
+            entries[index]!.title,
+            result,
+            checkpoint,
+          );
+        },
+      );
+    });
+  }
+
+  private dashboardEntry(
+    enrollment: EnrollmentSnapshotData,
+    title: string,
+    {
+      structure,
+      evidence,
+      progress,
+      completedLessons,
+      lessonCompletions,
+    }: Awaited<ReturnType<ProgressService['readCourseProgress']>>,
+    checkpoint: LearningResume | null,
+  ) {
     const allDone =
       progress.status === 'COMPLETED' &&
       progress.completedRequiredLessons === progress.totalRequiredLessons;

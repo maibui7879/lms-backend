@@ -516,6 +516,11 @@ describe('POST courses (HTTP with repository test double)', () => {
         },
       ],
     });
+    // Many learners may enroll at the same timestamp; a unique tie-breaker
+    // prevents offset pages from repeating one learner and skipping another.
+    expect(enrollmentRepository.findAndCount).toHaveBeenCalledWith(
+      expect.objectContaining({ order: { enrolledAt: 'DESC', id: 'ASC' } }),
+    );
   });
 
   it('updates an owned draft with the expected version and increments version', async () => {
