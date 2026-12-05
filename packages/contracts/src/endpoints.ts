@@ -966,6 +966,19 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 200,
   },
   {
+    operationId: 'listInstructorQuizzes',
+    service: 'quiz',
+    method: 'get',
+    path: '/api/v1/quizzes/mine',
+    access: 'INSTRUCTOR',
+    description:
+      'Liệt kê mọi Quiz trong các khóa học hiện thuộc giảng viên đang đăng nhập, gồm DRAFT, PUBLISHED và ARCHIVED, kể cả Quiz chưa được gắn vào giáo trình. Course Service xác nhận quyền sở hữu khóa học; courseId của người khác trả 403. Hỗ trợ search theo tên, courseId, page (mặc định 1), limit (mặc định 20, tối đa 100), sắp xếp mới nhất trước. Trả ID, title, courseId, chapterId, lessonId, questionCount, status, createdAt và toàn bộ policy; không trả nội dung câu hỏi hoặc đáp án. Schema bắt buộc courseId/chapterId, lessonId có thể null với Quiz cuối chương; tên khóa học/chương/bài học lấy từ Course Service.',
+    query: 'InstructorQuizQuery',
+    response: 'InstructorQuizListItemData',
+    list: true,
+    success: 200,
+  },
+  {
     operationId: 'createQuiz',
     service: 'quiz',
     method: 'post',

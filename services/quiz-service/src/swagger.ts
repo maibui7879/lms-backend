@@ -20,6 +20,33 @@ export function setupSwagger(app: INestApplication): OpenAPIObject {
   if (getQuiz) {
     Object.assign(getQuiz, quizContract.paths['/api/v1/quizzes/{id}'].get);
   }
+  const listInstructorQuizzes = document.paths['/api/v1/quizzes/mine']?.get;
+  if (listInstructorQuizzes) {
+    const contract = quizContract.paths['/api/v1/quizzes/mine'].get;
+    const { responses, ...operation } = contract;
+    Object.assign(listInstructorQuizzes, operation);
+    listInstructorQuizzes.responses = Object.fromEntries(
+      Object.entries(responses).map(([status, response]) => [
+        status,
+        status === '200'
+          ? response
+          : {
+              ...response,
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiErrorResponse' },
+                },
+              },
+            },
+      ]),
+    );
+    document.components ??= {};
+    document.components.schemas = Object.assign(
+      {},
+      document.components.schemas,
+      quizContract.components.schemas,
+    );
+  }
   const createQuiz = document.paths[quizPath]?.post;
 
   if (createQuiz) {

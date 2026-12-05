@@ -1,6 +1,10 @@
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import type { CreateQuizRequest, QuizData } from '@lms/contracts';
+import type {
+  CreateQuizRequest,
+  InstructorQuizListItemData,
+  QuizData,
+} from '@lms/contracts';
 import ids from '@lms/contracts/fixtures/ids.json';
 import request from 'supertest';
 import type { App } from 'supertest/types';
@@ -40,10 +44,22 @@ const quiz: QuizData = {
   assessmentVersion: 1,
   version: 1,
 };
+const quizListItem: InstructorQuizListItemData = {
+  id: quizId,
+  title: body.title,
+  courseId,
+  chapterId,
+  lessonId,
+  questionCount: 0,
+  status: 'DRAFT',
+  createdAt: '2026-12-05T00:00:00.000Z',
+  policy: body.policy,
+};
 
-describe('QuizController create endpoint', () => {
+describe('QuizController endpoints', () => {
   let app: INestApplication<App>;
   const create = jest.fn();
+  const listMine = jest.fn();
   const originalNodeEnv = process.env.NODE_ENV;
   const originalMockAuth = process.env.MOCK_AUTH;
 
@@ -53,7 +69,7 @@ describe('QuizController create endpoint', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [QuizAuthModule],
       controllers: [QuizController],
-      providers: [{ provide: QuizService, useValue: { create } }],
+      providers: [{ provide: QuizService, useValue: { create, listMine } }],
     }).compile();
 
     app = moduleRef.createNestApplication();
@@ -64,6 +80,14 @@ describe('QuizController create endpoint', () => {
 
   beforeEach(() => {
     create.mockReset().mockResolvedValue(quiz);
+    listMine
+      .mockReset()
+      .mockImplementation(async (query: { page?: number; limit?: number }) => ({
+        items: [quizListItem],
+        page: query.page ?? 1,
+        limit: query.limit ?? 20,
+        total: 1,
+      }));
   });
 
   afterAll(async () => {
@@ -109,4 +133,63 @@ describe('QuizController create endpoint', () => {
 
     expect(create).not.toHaveBeenCalled();
   });
+
+  it('lists only the authenticated instructor quizzes with parsed filters', async () => {
+    await request(app.getHttpServer())
+      .get(
+        `/api/v1/quizzes/mine?search=${encodeURIComponent('Lesson quiz')}&courseId=${courseId}&page=2&limit=5`,
+      )
+      .set('X-Mock-User', 'instructorA')
+      .set('X-Request-Id', 'quiz-list-123')
+      .expect(200)
+      .expect({
+        data: {
+          items: [quizListItem],
+          page: 2,
+          limit: 5,
+          total: 1,
+        },
+        meta: { requestId: 'quiz-list-123' },
+      });
+
+    expect(listMine).toHaveBeenCalledWith(
+      { search: 'Lesson quiz', courseId, page: 2, limit: 5 },
+      expect.objectContaining({ id: userId, role: 'INSTRUCTOR' }),
+      {
+        authorization: undefined,
+        mockUser: 'instructorA',
+        requestId: 'quiz-list-123',
+      },
+    );
+  });
+
+  it('rejects malformed list query before calling the service', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/quizzes/mine?page=0')
+      .set('X-Mock-User', 'instructorA')
+      .expect(400);
+
+    expect(listMine).not.toHaveBeenCalled();
+  });
+
+  it('rejects unauthenticated list requests', async () => {
+    await request(app.getHttpServer()).get('/api/v1/quizzes/mine').expect(401);
+    expect(listMine).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'limit=101',
+    'page=1.5',
+    'courseId=invalid',
+    'instructorId=' + userId,
+  ])(
+    'rejects invalid or caller-supplied ownership query: %s',
+    async (query) => {
+      await request(app.getHttpServer())
+        .get(`/api/v1/quizzes/mine?${query}`)
+        .set('X-Mock-User', 'instructorA')
+        .expect(400);
+      expect(listMine).not.toHaveBeenCalled();
+    },
+  );
 });

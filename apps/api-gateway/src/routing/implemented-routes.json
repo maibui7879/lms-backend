@@ -2119,6 +2119,31 @@
     "success": 200
   },
   {
+    "service": "quiz",
+    "method": "get",
+    "path": "/api/v1/quizzes/mine",
+    "access": "AUTHENTICATED",
+    "operationId": "quiz_QuizController_listMine",
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string"
+        },
+        "courseId": {
+          "type": "string"
+        },
+        "page": {
+          "type": "number"
+        },
+        "limit": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
     "service": "course",
     "method": "get",
     "path": "/api/v1/reports/me",
