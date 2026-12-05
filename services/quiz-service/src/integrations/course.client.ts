@@ -18,6 +18,69 @@ export interface CourseRequestContext {
 
 @Injectable()
 export class CourseClient {
+  /** Course Service is the authority for the current course owner. */
+  async managedCourseIds(
+    userId: string,
+    context: CourseRequestContext,
+    courseId?: string,
+  ): Promise<string[]> {
+    const parseOwnedCourse = (raw: unknown) => {
+      try {
+        const course = parseContract('CourseData', raw);
+        if (course.instructorId.toLowerCase() !== userId.toLowerCase())
+          throw new Error('Course belongs to another instructor');
+        return course.id.toLowerCase();
+      } catch {
+        throw this.domainError(
+          'SERVICE_UNAVAILABLE',
+          'Course returned invalid ownership data',
+        );
+      }
+    };
+
+    if (courseId) {
+      const id = parseOwnedCourse(
+        await this.get(
+          `/api/v1/instructor/courses/${courseId}`,
+          context,
+          'NOT_COURSE_OWNER',
+        ),
+      );
+      if (id !== courseId.toLowerCase())
+        throw this.domainError(
+          'SERVICE_UNAVAILABLE',
+          'Course returned a different course',
+        );
+      return [id];
+    }
+
+    const ids = new Set<string>();
+    const limit = 100;
+    for (let page = 1; ; page++) {
+      const raw = await this.get(
+        `/api/v1/instructor/courses?page=${page}&limit=${limit}`,
+        context,
+        'NOT_COURSE_OWNER',
+      );
+      if (!raw || typeof raw !== 'object')
+        throw this.domainError('SERVICE_UNAVAILABLE', 'Invalid course list');
+      const data = raw as Record<string, unknown>;
+      if (
+        data.page !== page ||
+        data.limit !== limit ||
+        typeof data.total !== 'number' ||
+        !Number.isSafeInteger(data.total) ||
+        data.total < 0 ||
+        !Array.isArray(data.items) ||
+        data.items.length !==
+          Math.min(limit, Math.max(0, data.total - (page - 1) * limit))
+      )
+        throw this.domainError('SERVICE_UNAVAILABLE', 'Invalid course list');
+      for (const item of data.items) ids.add(parseOwnedCourse(item));
+      if (page * limit >= data.total) return [...ids];
+    }
+  }
+
   async requireLearnerCourseAccess(
     courseId: string,
     userId: string,

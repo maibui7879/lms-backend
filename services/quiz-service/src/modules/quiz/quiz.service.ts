@@ -1,6 +1,7 @@
 import {
   ConflictException,
   ForbiddenException,
+  InternalServerErrorException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -11,6 +12,9 @@ import { canLearn } from '@lms/auth';
 import type {
   AuthUser,
   CreateQuizRequest,
+  InstructorQuizListItemData,
+  InstructorQuizQuery,
+  PageData,
   QuizData,
   UpdateQuizRequest,
   VersionRequest,
@@ -29,6 +33,102 @@ export class QuizService {
     private readonly quizzes: Repository<Quiz>,
     private readonly course: CourseClient,
   ) {}
+
+  async listMine(
+    query: InstructorQuizQuery,
+    user: AuthUser,
+    context: CourseRequestContext,
+  ): Promise<PageData<InstructorQuizListItemData>> {
+    if (user.role !== 'INSTRUCTOR' || user.status !== 'ACTIVE')
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'An active instructor account is required',
+        details: {},
+      });
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const courseIds = await this.course.managedCourseIds(
+      user.id,
+      context,
+      query.courseId,
+    );
+    if (courseIds.length === 0) return { items: [], page, limit, total: 0 };
+    const conditions = ['quiz.course_id = ANY($1::uuid[])'];
+    const parameters: unknown[] = [courseIds];
+    if (query.search?.trim()) {
+      const search = query.search
+        .trim()
+        .replace(/[!%_]/g, (character) => `!${character}`);
+      parameters.push(`%${search}%`);
+      conditions.push(`quiz.title ILIKE $${parameters.length} ESCAPE '!'`);
+    }
+
+    const where = conditions.join(' AND ');
+    const [countResult] = await this.quizzes.manager.query<{ total: number }[]>(
+      `SELECT count(*)::int AS total FROM quizzes quiz WHERE ${where}`,
+      parameters,
+    );
+    const total = countResult?.total;
+    if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0)
+      throw new InternalServerErrorException({
+        code: 'INTERNAL_ERROR',
+        message: 'Invalid quiz list count result',
+        details: {},
+      });
+
+    const listParameters = [...parameters, limit, (page - 1) * limit];
+    const rows = await this.quizzes.manager.query<
+      {
+        id: string;
+        title: string;
+        courseId: string;
+        chapterId: string;
+        lessonId: string | null;
+        questionCount: number;
+        status: string;
+        createdAt: Date;
+        policy: unknown;
+      }[]
+    >(
+      `SELECT quiz.id,
+              quiz.title,
+              quiz.course_id AS "courseId",
+              quiz.chapter_id AS "chapterId",
+              quiz.lesson_id AS "lessonId",
+              (SELECT count(*)::int
+                 FROM quiz_questions question
+                WHERE question.quiz_id = quiz.id) AS "questionCount",
+              quiz.status,
+              quiz.created_at AS "createdAt",
+              quiz.policy
+         FROM quizzes quiz
+        WHERE ${where}
+        ORDER BY quiz.created_at DESC, quiz.id ASC
+        LIMIT $${parameters.length + 1}
+       OFFSET $${parameters.length + 2}`,
+      listParameters,
+    );
+
+    return {
+      items: rows.map((row) =>
+        parseContract('InstructorQuizListItemData', {
+          id: row.id,
+          title: row.title,
+          courseId: row.courseId,
+          chapterId: row.chapterId,
+          lessonId: row.lessonId,
+          questionCount: row.questionCount,
+          status: row.status,
+          createdAt: row.createdAt.toISOString(),
+          policy: row.policy,
+        }),
+      ),
+      page,
+      limit,
+      total,
+    };
+  }
 
   async get(
     id: string,

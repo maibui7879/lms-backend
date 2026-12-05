@@ -38,7 +38,7 @@ const namedObjects = new Map(
     .filter(([, t]) => t.flags & ts.TypeFlags.Object)
     .map(([name, type]) => [type.id, name]),
 );
-function propertyRules(name, schema) {
+function propertyRules(name, schema, parentName) {
   if (schema.type === 'string') {
     if (
       (name === 'id' || /Id$/.test(name)) &&
@@ -118,9 +118,10 @@ function propertyRules(name, schema) {
         'baseContentVersion',
         'assessmentVersion',
         'expectedVersion',
-        'questionCount',
       ].includes(name)
     )
+      schema.minimum = 1;
+    if (name === 'questionCount' && parentName !== 'InstructorQuizListItemData')
       schema.minimum = 1;
     if (name === 'limit') schema.maximum = 100;
     if (['maxScore', 'points', 'maxPoints'].includes(name))
@@ -130,7 +131,8 @@ function propertyRules(name, schema) {
     schema.uniqueItems = true;
     schema.items = { type: 'string', format: 'uuid' };
   }
-  if (schema.anyOf) schema.anyOf.forEach((s) => propertyRules(name, s));
+  if (schema.anyOf)
+    schema.anyOf.forEach((s) => propertyRules(name, s, parentName));
   return schema;
 }
 function schemaFor(type, expand = false) {
@@ -172,6 +174,7 @@ function schemaFor(type, expand = false) {
             p.valueDeclaration || p.declarations[0],
           ),
         ),
+        namedObjects.get(type.id),
       );
       if (!(p.flags & ts.SymbolFlags.Optional)) required.push(p.name);
     }

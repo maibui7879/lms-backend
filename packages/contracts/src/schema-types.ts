@@ -107,6 +107,8 @@ export interface SchemaTypes {
   GradedAssessmentSummary: Contracts.GradedAssessmentSummary;
   GradingStatus: Contracts.GradingStatus;
   InstructorCourseQuery: Contracts.InstructorCourseQuery;
+  InstructorQuizListItemData: Contracts.InstructorQuizListItemData;
+  InstructorQuizQuery: Contracts.InstructorQuizQuery;
   IsoDateTime: Contracts.IsoDateTime;
   ItemProgressData: Contracts.ItemProgressData;
   JwtClaims: Contracts.JwtClaims;

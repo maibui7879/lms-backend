@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -18,6 +19,9 @@ import type {
   ApiResponse,
   AuthUser,
   CreateQuizRequest,
+  InstructorQuizListItemData,
+  InstructorQuizQuery,
+  PageData,
   QuizData,
   UpdateQuizRequest,
   VersionRequest,
@@ -32,12 +36,34 @@ import {
   PublishQuizPipe,
   UpdateQuizPipe,
 } from './dto/create-quiz.dto';
+import { InstructorQuizQueryPipe } from './dto/instructor-quiz-query.pipe';
 import { QuizService } from './quiz.service';
 
 @Controller('api/v1/quizzes')
 @UseGuards(QuizAuthGuard)
 export class QuizController {
   constructor(private readonly quizService: QuizService) {}
+
+  @Get('mine')
+  async listMine(
+    @Query(InstructorQuizQueryPipe) query: InstructorQuizQuery,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ): Promise<ApiResponse<PageData<InstructorQuizListItemData>>> {
+    const requestId = String(request.headers['x-request-id']);
+    const context = {
+      authorization: request.headers.authorization,
+      mockUser:
+        typeof request.headers['x-mock-user'] === 'string'
+          ? request.headers['x-mock-user']
+          : undefined,
+      requestId,
+    };
+    return apiResponse(
+      await this.quizService.listMine(query, user, context),
+      requestId,
+    );
+  }
 
   @Post(':id/archive')
   @HttpCode(HttpStatus.OK)
