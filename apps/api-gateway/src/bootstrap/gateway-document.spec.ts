@@ -12,6 +12,105 @@ describe('Gateway documentation mirrors implemented routes', () => {
     ),
   ) as OpenAPIObject;
 
+  it('documents report review unions and the implemented report access policies', () => {
+    const document = buildGatewayDocument(contract);
+    const create = document.paths['/api/v1/courses/{id}/reports']!.post!;
+    expect(create.security).toEqual([{ bearerAuth: [] }]);
+    expect(create.responses).toHaveProperty('201');
+    expect(create.requestBody).toMatchObject({
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/CreateCourseReportRequest' },
+        },
+      },
+    });
+    expect(document.paths['/api/v1/reports/me']!.get!.security).toEqual([
+      { bearerAuth: [] },
+    ]);
+    const update = document.paths['/api/v1/admin/course-reports/{id}']!.patch!;
+    expect(update.description).toContain('ADMIN');
+    expect(update.responses).toHaveProperty('200');
+    expect(update.requestBody).toMatchObject({
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/UpdateCourseReportRequest' },
+        },
+      },
+    });
+    expect(
+      document.components!.schemas!.CreateCourseReportRequest,
+    ).toMatchObject({
+      additionalProperties: false,
+      required: ['reason'],
+      properties: {
+        reason: { minLength: 1, maxLength: 200, pattern: '\\S' },
+        description: { maxLength: 5000 },
+      },
+    });
+    expect(
+      document.components!.schemas!.UpdateCourseReportRequest,
+    ).toMatchObject({
+      anyOf: expect.arrayContaining([
+        expect.objectContaining({
+          required: expect.arrayContaining([
+            'status',
+            'resolution',
+            'expectedVersion',
+          ]),
+          properties: expect.objectContaining({
+            resolution: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 2000,
+              pattern: '\\S',
+            },
+          }),
+        }),
+      ]),
+    });
+    expect(
+      document.paths['/api/v1/admin/course-reports']!.get!.parameters,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'status', in: 'query' }),
+        expect.objectContaining({ name: 'courseId', in: 'query' }),
+      ]),
+    );
+  });
+
+  it('publishes course moderation validation and separates learner ratings from approval reviews', () => {
+    const document = buildGatewayDocument(contract);
+    const operation =
+      document.paths['/api/v1/admin/courses/{id}/suspend']!.post!;
+    expect(operation.security).toEqual([{ bearerAuth: [] }]);
+    expect(operation.requestBody).toMatchObject({
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/ModerateCourseRequest' },
+        },
+      },
+    });
+    expect(document.components!.schemas!.ModerateCourseRequest).toMatchObject({
+      additionalProperties: false,
+      required: expect.arrayContaining(['reason', 'expectedVersion']),
+      properties: {
+        reason: { minLength: 1, maxLength: 2000, pattern: '\\S' },
+        expectedVersion: {
+          type: 'integer',
+          minimum: 1,
+          maximum: Number.MAX_SAFE_INTEGER,
+        },
+      },
+    });
+    expect(
+      document.paths['/api/v1/courses/{id}/learner-reviews']!.get!.security,
+    ).toEqual([]);
+    expect(
+      document.paths['/api/v1/courses/{id}/learner-reviews/me']!.get!.security,
+    ).toEqual([{ bearerAuth: [] }]);
+    expect(document.components!.schemas!.CourseRatingReviewData).toBeDefined();
+  });
+
   it('documents every mapped operation and no planned or internal operation', () => {
     const document = buildGatewayDocument(contract);
     const operations = Object.values(document.paths).reduce(

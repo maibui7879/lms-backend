@@ -16,11 +16,11 @@ import {
 import { CurrentUser } from '@lms/auth';
 import { CourseAuthGuard } from '../../common/course-auth.guard';
 import { ContractValidationError, parseContract } from '@lms/contracts';
-import type { AuthUser, PageQuery } from '@lms/contracts';
+import type { AuthUser, DiscussionQuery } from '@lms/contracts';
 import type { Request } from 'express';
 import { DiscussionsService } from './discussions.service';
 import { validateCourseId } from '../courses/dto/course-request.pipe';
-import { PageQueryPipe } from '../revision-metadata/page-query.pipe';
+import { DiscussionQueryPipe } from './discussion-query.pipe';
 
 @Controller('api/v1')
 @UseGuards(CourseAuthGuard)
@@ -30,7 +30,7 @@ export class DiscussionsController {
   @Get('courses/:id/discussions')
   async list(
     @Param('id') id: string,
-    @Query(new PageQueryPipe()) query: PageQuery,
+    @Query(new DiscussionQueryPipe()) query: DiscussionQuery,
     @CurrentUser() user: AuthUser,
     @Req() req: Request,
   ) {

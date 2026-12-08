@@ -9,7 +9,7 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
-import { CurrentUser } from '@lms/auth';
+import { canLearn, CurrentUser } from '@lms/auth';
 import { LearningAuthGuard } from '../../common/auth/learning-auth.guard';
 import type {
   ApiResponse,
@@ -33,8 +33,8 @@ import { SaveResumeRequestPipe } from './dto/save-resume-request.pipe';
 import { ProgressService } from './progress.service';
 
 function contextFor(user: AuthUser, authorization: string, response: Response) {
-  if (user.role !== 'STUDENT' || user.status !== 'ACTIVE') {
-    throw apiError('FORBIDDEN', 'An active student account is required');
+  if (!canLearn(user)) {
+    throw apiError('FORBIDDEN', 'An active learner account is required');
   }
   return { authorization, userId: user.id, requestId: requestId(response) };
 }

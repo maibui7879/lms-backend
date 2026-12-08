@@ -16,6 +16,7 @@ import type {
 import { In, QueryFailedError, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { EnrollmentOutboxService } from '../outbox/enrollment-outbox.service';
+import { canLearn } from '@lms/auth';
 import { Course } from '../courses/entities/course.entity';
 import { courseData } from '../courses/courses.service';
 import { Enrollment } from './entities/enrollment.entity';
@@ -35,14 +36,23 @@ export class EnrollmentsService {
     user: AuthUser,
     correlationId: string = randomUUID(),
   ): Promise<EnrollmentSnapshotData> {
-    this.requireStudent(user);
+    this.requireLearner(user);
     try {
       return await this.enrollments.manager.transaction(async (manager) => {
         const enrollments = manager.getRepository(Enrollment);
-        const course = await manager
-          .getRepository(Course)
-          .findOneBy({ id: courseId });
+        const course = await manager.getRepository(Course).findOne({
+          where: { id: courseId },
+          lock: { mode: 'pessimistic_read' },
+        });
         if (!course) throw new NotFoundException('Course not found');
+        if (course.instructorId.toLowerCase() === user.id.toLowerCase())
+          throw new ForbiddenException({
+            code: 'FORBIDDEN',
+            message: 'You cannot enroll in your own course',
+            details: {},
+          });
+        if (course.moderationStatus === 'SUSPENDED')
+          throw new ConflictException('Course is suspended');
         if (course.status !== 'PUBLISHED')
           throw new ConflictException({
             code: 'COURSE_NOT_PUBLISHED',
@@ -190,9 +200,9 @@ export class EnrollmentsService {
       : { enrolled: false };
   }
 
-  private requireStudent(user: AuthUser): void {
-    if (user.role !== 'STUDENT' || user.status !== 'ACTIVE')
-      throw new ForbiddenException('Active student account required');
+  private requireLearner(user: AuthUser): void {
+    if (!canLearn(user))
+      throw new ForbiddenException('Active learner account required');
   }
 }
 

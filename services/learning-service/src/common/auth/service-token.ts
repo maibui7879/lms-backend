@@ -7,6 +7,7 @@ export function createServiceToken(
     | 'getUserAccess'
     | 'getUserSummary'
     | 'getLearningStructure'
+    | 'checkCourseAccess'
     | 'getCourseItemMigrationContext'
     | 'getAttemptAccess'
     | 'getQuizRecommendationContext',

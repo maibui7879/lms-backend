@@ -70,6 +70,10 @@ class Runner {
       error.safeMessage = `${method} ${route.split('?')[0]}: expected ${[expected].flat().join('/')}, received ${response.status}`;
       throw error;
     }
+    if (response.status === 204) {
+      assert.equal(await response.text(), '');
+      return null;
+    }
     const json = await response.json().catch(() => null);
     if (response.status < 400) assert.ok(json && typeof json === 'object');
     return json?.data ?? json;
@@ -798,6 +802,34 @@ async function extendedNotifications(
       key,
     );
     r.fixtures.certificateId = certificate.id;
+    await r.check('Download certificate PDF through Gateway', async () => {
+      const response = await r.fetch(
+        new URL(
+          `/api/v1/learning/me/certificates/${certificate.id}/download`,
+          r.base,
+        ),
+        {
+          headers: { Authorization: `Bearer ${student}` },
+          signal: AbortSignal.timeout(r.timeout),
+        },
+      );
+      assert.equal(response.status, 200);
+      assert.match(
+        response.headers.get('content-type') ?? '',
+        /application\/pdf/,
+      );
+      const pdf = Buffer.from(await response.arrayBuffer());
+      assert.ok(pdf.length > 1000);
+      assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+    });
+    const verified = await r.api(
+      'Public certificate verification before revocation',
+      'GET',
+      `/api/v1/certificates/verify/${certificate.verificationCode}`,
+    );
+    await r.check('Issued certificate is valid', async () =>
+      assert.equal(verified.valid, true),
+    );
     await r.api(
       'Replay certificate issuance',
       'POST',
@@ -816,6 +848,14 @@ async function extendedNotifications(
       { reason: 'Disposable notification test certificate' },
     );
     await notices(student, ['CERTIFICATE_REVOKED'], certificate.id);
+    const revoked = await r.api(
+      'Public certificate verification after revocation',
+      'GET',
+      `/api/v1/certificates/verify/${certificate.verificationCode}`,
+    );
+    await r.check('Revoked certificate is invalid', async () =>
+      assert.equal(revoked.valid, false),
+    );
   });
   await scenario(r, 'Identity role notifications', async () => {
     const application = await r.api(
@@ -963,7 +1003,7 @@ async function main() {
     results: r.results,
     limitations: [
       'Not an exhaustive proof of bug absence',
-      'No real email/OTP/OAuth, broker fault injection or certificate lifecycle automation',
+      'No real email/OTP/OAuth or broker fault injection; certificate lifecycle requires extended notification opt-in',
       'Live fixtures retained; no automatic deletion or direct DB mutation',
     ],
   };

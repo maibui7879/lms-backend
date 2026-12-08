@@ -6,7 +6,7 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
-import { CurrentUser } from '@lms/auth';
+import { canLearn, CurrentUser } from '@lms/auth';
 import { LearningAuthGuard } from '../../common/auth/learning-auth.guard';
 import type { ApiResponse, AuthUser, ProgressSyncData } from '@lms/contracts';
 import type { Response } from 'express';
@@ -27,8 +27,8 @@ export class ProgressSyncController {
     @CurrentUser() user: AuthUser,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ApiResponse<ProgressSyncData>> {
-    if (user.role !== 'STUDENT' || user.status !== 'ACTIVE')
-      throw apiError('FORBIDDEN', 'An active student account is required');
+    if (!canLearn(user))
+      throw apiError('FORBIDDEN', 'An active learner account is required');
     const correlationId = requestId(response);
     const attemptId = validateRequest('Uuid', id).toLowerCase();
     return {

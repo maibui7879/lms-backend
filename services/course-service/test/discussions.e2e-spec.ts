@@ -24,6 +24,7 @@ describe('Discussions HTTP with persistence doubles', () => {
         return {
           id: courseId,
           title: 'Course discussions',
+          status: 'PUBLISHED',
           instructorId: getMockUser('instructorA').id,
           contentVersion: 1,
           initialPublishedContentVersion: 1,

@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '@lms/auth';
 import { LearningAuthGuard } from '../../common/auth/learning-auth.guard';
-import type { AuthUser } from '@lms/contracts';
+import type { AuthUser, CourseSkillsQuery } from '@lms/contracts';
 import type { Response } from 'express';
 import { ApiExceptionFilter, apiError } from '../../common/api-error';
 import { requestId } from '../../common/request-context';
@@ -39,12 +39,17 @@ export class CourseSkillsController {
   @Get()
   async list(
     @Param('id') id: string,
-    @Query() query: Record<string, unknown>,
+    @Query() query: CourseSkillsQuery,
     @CurrentUser() user: AuthUser,
     @Headers('authorization') authorization: string,
     @Res({ passthrough: true }) response: Response,
   ) {
-    if (Object.keys(query).length)
+    if (
+      Object.keys(query).some((key) => key !== 'view') ||
+      (query.view !== undefined &&
+        query.view !== 'LEARNING' &&
+        query.view !== 'MANAGEMENT')
+    )
       throw apiError('VALIDATION_ERROR', 'Unexpected query parameters');
     const context = {
       userId: user.id,
@@ -56,6 +61,7 @@ export class CourseSkillsController {
         validateRequest('Uuid', id).toLowerCase(),
         user,
         context,
+        query.view as 'LEARNING' | 'MANAGEMENT' | undefined,
       ),
       meta: { requestId: context.requestId },
     };

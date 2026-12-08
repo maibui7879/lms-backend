@@ -58,7 +58,12 @@ export interface CourseAccessQuery {
   learningItemId?: Uuid;
 }
 export type CourseAccessData =
-  | { allowed: true; enrollmentId: Uuid; contentVersion: number }
+  | {
+      allowed: true;
+      enrollmentId: Uuid;
+      contentVersion: number;
+      enrolledAt?: string;
+    }
   | {
       allowed: false;
       reason:

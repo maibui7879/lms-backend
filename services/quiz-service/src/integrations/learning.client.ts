@@ -14,7 +14,20 @@ export class LearningClient {
     const chapters = structure.outline.chapters.toSorted(
       (a, b) => a.order - b.order,
     );
-    const chapter = chapters.find((row) => row.id === quiz.chapterId);
+    const quizId = quiz.id.toLowerCase();
+    const chapter = chapters.find((row) =>
+      quiz.placement === 'SECTION_END'
+        ? row.endSectionQuiz?.quizId.toLowerCase() === quizId &&
+          row.endSectionQuiz.assessmentVersion === quiz.assessmentVersion
+        : row.lessons.some((lesson) =>
+            lesson.items.some(
+              (item) =>
+                item.type === 'QUIZ' &&
+                item.quizId.toLowerCase() === quizId &&
+                item.assessmentVersion === quiz.assessmentVersion,
+            ),
+          ),
+    );
     if (!chapter)
       throw this.error(
         'CONTENT_VERSION_MISMATCH',
@@ -37,7 +50,7 @@ export class LearningClient {
         'Learning course version differs',
       );
     const chapterAccess = access.chapters.find(
-      (row) => row.chapterId === quiz.chapterId,
+      (row) => row.chapterId === chapter.id,
     );
     if (!chapterAccess || chapterAccess.status === 'LOCKED')
       throw new ForbiddenException({
@@ -70,13 +83,13 @@ export class LearningClient {
               item.quizId === quiz.id &&
               item.assessmentVersion === quiz.assessmentVersion,
           )
-        : ordered.findLastIndex(
-            ({ chapterId }) => chapterId === quiz.chapterId,
-          ) + 1;
+        : ordered.findLastIndex(({ chapterId }) => chapterId === chapter.id) +
+          1;
     if (
       target < 0 ||
       (quiz.placement === 'SECTION_END' &&
-        chapter.endSectionQuiz?.quizId !== quiz.id)
+        (chapter.endSectionQuiz?.quizId.toLowerCase() !== quizId ||
+          chapter.endSectionQuiz.assessmentVersion !== quiz.assessmentVersion))
     )
       throw this.error(
         'CONTENT_VERSION_MISMATCH',

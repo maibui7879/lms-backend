@@ -1,0 +1,14 @@
+# Final overlay for CD; secrets still come from the server's existing env files.
+services:
+  gateway:
+    image: '${LMS_IMAGE_PREFIX:?required}/gateway:${LMS_IMAGE_TAG:?required}'
+  identity:
+    image: '${LMS_IMAGE_PREFIX:?required}/identity:${LMS_IMAGE_TAG:?required}'
+  course:
+    image: '${LMS_IMAGE_PREFIX:?required}/course:${LMS_IMAGE_TAG:?required}'
+  quiz:
+    image: '${LMS_IMAGE_PREFIX:?required}/quiz:${LMS_IMAGE_TAG:?required}'
+  learning:
+    image: '${LMS_IMAGE_PREFIX:?required}/learning:${LMS_IMAGE_TAG:?required}'
+  notification:
+    image: '${LMS_IMAGE_PREFIX:?required}/notification:${LMS_IMAGE_TAG:?required}'

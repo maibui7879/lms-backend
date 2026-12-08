@@ -45,8 +45,13 @@ export class InternalService {
   async checkCourseAccess(query: CourseAccessQuery): Promise<CourseAccessData> {
     const course = await this.courses.findOneBy({ id: query.courseId });
     if (!course) throw new NotFoundException('Course not found');
-    if (course.status !== 'PUBLISHED')
+    if (
+      course.status !== 'PUBLISHED' ||
+      course.moderationStatus === 'SUSPENDED'
+    )
       return { allowed: false, reason: 'COURSE_NOT_PUBLISHED' };
+    if (course.instructorId.toLowerCase() === query.userId.toLowerCase())
+      return { allowed: false, reason: 'ENROLLMENT_REQUIRED' };
 
     if (query.learningItemId) {
       const item = await this.items.findOneBy({
@@ -68,6 +73,7 @@ export class InternalService {
       allowed: true,
       enrollmentId: enrollment.id,
       contentVersion: enrollment.contentVersion,
+      enrolledAt: enrollment.enrolledAt.toISOString(),
     };
   }
 

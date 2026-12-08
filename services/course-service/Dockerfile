@@ -40,4 +40,6 @@ COPY --from=build --chown=node:node /app/services/course-service/dist/ services/
 USER node
 WORKDIR /app/services/course-service
 EXPOSE 3002
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3002) + '/health', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 CMD ["node", "dist/main.js"]

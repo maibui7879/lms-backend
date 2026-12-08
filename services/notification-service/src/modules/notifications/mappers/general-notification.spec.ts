@@ -66,6 +66,137 @@ it('maps non-course notifications and preserves resource links', () => {
   });
 });
 
+it.each(['COURSE_SUSPENDED', 'COURSE_UNSUSPENDED'] as const)(
+  'delivers %s with the moderation reason to the course owner',
+  (type) => {
+    expect(
+      createNotification({
+        ...event,
+        producer: 'course-service',
+        payload: {
+          ...event.payload,
+          type,
+          courseId: other,
+          message: 'Reason: content violates the course policy.',
+        },
+      }),
+    ).toMatchObject({
+      type,
+      courseId: other,
+      recipientId: id,
+      message: 'Reason: content violates the course policy.',
+    });
+  },
+);
+
+it.each([{ courseId: null }, { recipient: { kind: 'ADMINS' } }])(
+  'rejects invalid course suspension notification context',
+  (override) => {
+    expect(() =>
+      createNotification({
+        ...event,
+        producer: 'course-service',
+        payload: {
+          ...event.payload,
+          type: 'COURSE_SUSPENDED',
+          courseId: other,
+          ...override,
+        },
+      }),
+    ).toThrow(ContractValidationError);
+  },
+);
+
+it('routes a course report to admins and the result only to its reporter', () => {
+  const submitted = {
+    ...event,
+    producer: 'course-service',
+    payload: {
+      ...event.payload,
+      type: 'REPORT_SUBMITTED',
+      courseId: id,
+      resourceId: other,
+      recipient: { kind: 'ADMINS' },
+      message: 'A course report is awaiting review.',
+    },
+  };
+  expect(createNotification(submitted, other)).toMatchObject({
+    recipientId: other,
+    type: 'REPORT_SUBMITTED',
+    courseId: id,
+    resourceId: other,
+  });
+  expect(
+    createNotification({
+      ...submitted,
+      payload: {
+        ...submitted.payload,
+        type: 'REPORT_RESOLVED',
+        recipient: { kind: 'USER', userId: id },
+        message: 'Your report was reviewed.',
+      },
+    }),
+  ).toMatchObject({
+    recipientId: id,
+    type: 'REPORT_RESOLVED',
+    resourceId: other,
+  });
+});
+
+it.each([
+  { type: 'REPORT_SUBMITTED', recipient: { kind: 'USER', userId: id } },
+  { type: 'REPORT_RESOLVED', recipient: { kind: 'ADMINS' } },
+  { resourceId: null },
+  { courseId: null },
+])(
+  'rejects a report event with invalid audience or missing reference',
+  (override) => {
+    expect(() =>
+      createNotification(
+        {
+          ...event,
+          producer: 'course-service',
+          payload: {
+            ...event.payload,
+            type: 'REPORT_SUBMITTED',
+            recipient: { kind: 'ADMINS' },
+            courseId: id,
+            resourceId: other,
+            ...override,
+          },
+        },
+        other,
+      ),
+    ).toThrow(ContractValidationError);
+  },
+);
+
+it('deduplicates report broadcasts when the broker redelivers them', async () => {
+  const entries = new Map<string, unknown[]>();
+  const inbox = new NotificationInboxService(
+    {
+      query: jest.fn(async (_sql: string, values: unknown[]) => {
+        entries.set(values[7] as string, values);
+      }),
+    } as never,
+    { administrators: jest.fn(async () => [id, other]) } as never,
+  );
+  const report = {
+    ...event,
+    producer: 'course-service',
+    payload: {
+      ...event.payload,
+      type: 'REPORT_SUBMITTED',
+      courseId: id,
+      resourceId: other,
+      recipient: { kind: 'ADMINS' },
+    },
+  };
+  await inbox.accept(report);
+  await inbox.accept(report);
+  expect(entries.size).toBe(2);
+});
+
 it.each([
   { ...event, producer: 'learning-service' },
   { ...event, payload: { ...event.payload, recipient: { kind: 'ADMINS' } } },

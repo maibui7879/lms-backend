@@ -19,7 +19,19 @@ Create Quiz chuyển tiếp user JWT đã xác thực đến Course Service đ�
 | [Quiz OpenAPI](../../packages/contracts/openapi/quiz.json)                  | Method/path, request/response, quyền và idempotency            |
 | [Baseline](../../packages/contracts/README.md)                              | Grading, deadline, retention/retry, migration v1/v2            |
 
-API `createQuiz` đã hoàn thành. Còn cần triển khai: quiz update/publish/archive; question CRUD; start/get attempt; save answers/submit/result/review/history; owner statistics/learner summaries; internal graded summary/attempt access. Lấy operationId từ [catalog](../../packages/contracts/src/endpoints.ts), không tự đổi route hoặc quay về legacy result.status.
+API `createQuiz` và `listInstructorQuizzes` đã hoàn thành. Danh sách giảng viên dùng `GET /api/v1/quizzes/mine`, mặc định gồm mọi trạng thái và trả `courseId`, `chapterId`, `lessonId` (ID tham chiếu do Quiz lưu), `questionCount`, policy và thời điểm tạo; không trả câu hỏi/đáp án. Hỗ trợ `search`, `courseId`, `page`, `limit`. Do Quiz không lưu tên Course/Chapter/Lesson, frontend cần lấy tên từ Course Service nếu cần hiển thị. Còn cần triển khai: quiz update/publish/archive; question CRUD; start/get attempt; save answers/submit/result/review/history; owner statistics/learner summaries; internal graded summary/attempt access. Lấy operationId từ [catalog](../../packages/contracts/src/endpoints.ts), không tự đổi route hoặc quay về legacy result.status.
+
+## Danh sách Quiz cho trang quản lý
+
+`GET /api/v1/quizzes/mine?search=Quiz&courseId=<uuid>&page=1&limit=20`
+
+- Yêu cầu giảng viên đang đăng nhập và tài khoản `ACTIVE`; không nhận `instructorId` từ client.
+- Quyền quản lý dựa trên chủ sở hữu khóa học hiện tại do Course Service xác nhận, không chỉ dựa trên `quizzes.instructor_id` (người tạo Quiz). Khi không có `courseId`, lấy các trang `GET /api/v1/instructor/courses` để xác định toàn bộ khóa học của giảng viên. Khi có `courseId`, kiểm tra bằng `GET /api/v1/instructor/courses/{id}`; khóa học của người khác bị từ chối với HTTP 403. Không xác nhận được quyền thì trả lỗi, không trả danh sách chưa kiểm tra.
+- Bao gồm `DRAFT`, `PUBLISHED`, `ARCHIVED`, kể cả Quiz chưa được tham chiếu trong giáo trình và Quiz chưa có câu hỏi. Không yêu cầu bản nháp giáo trình để liệt kê Quiz.
+- Schema hiện tại bắt buộc Quiz có `courseId` và `chapterId`. `lessonId` là `null` với Quiz cuối chương. Chưa hỗ trợ Quiz hoàn toàn không thuộc khóa học/chương.
+- `search` tìm một phần tên, không phân biệt hoa thường; `%` và `_` được hiểu là ký tự tìm kiếm bình thường. `page` mặc định 1, `limit` mặc định 20 và tối đa 100. Sắp xếp `createdAt DESC, id ASC`.
+- Response có dạng `{ data: { items, page, limit, total }, meta: { requestId } }`. Mỗi item có `id`, `title`, `courseId`, `chapterId`, `lessonId`, `questionCount`, `status`, `createdAt` và `policy` đầy đủ (`durationSeconds`, `maxAttempts`, `passingScorePercent`, `requiredForCompletion`, v.v.). Chỉ trả ID tham chiếu cho khóa học/chương/bài học; tên hiển thị lấy từ Course Service. Không trả câu hỏi, lựa chọn hoặc đáp án.
+- Swagger dùng operationId `listInstructorQuizzes`, đồng bộ từ contract OpenAPI. Route tĩnh `/mine` được đăng ký trước route `/:id` và có trong danh sách định tuyến API Gateway.
 
 ## Mục tiêu và cách thực hiện
 
@@ -193,3 +205,14 @@ Quiz uses Course's revision metadata and revision outline APIs to check course o
 Before starting the updated Quiz service, run `npm run migration:run -w @lms/quiz-service`. The initial migration creates all six tables, enum types and indexes on an empty PostgreSQL database. Complete existing installations are adopted without rewriting data; partial schemas stop for manual reconciliation. Bootstrap rollback deliberately requires a backup/restore procedure so an adopted database is never dropped accidentally. The subsequent revision migration adds nullable `quizzes.revision_id`; existing quizzes keep their previous behavior.
 
 Inter-service GETs retry once for network failures/timeouts or 5xx, with a 3-second timeout per attempt and 100ms backoff. Business 4xx responses are not retried; recognized domain errors keep their original status/code. Start of an active attempt restores saved answers; submit and idempotent submit replay both return HTTP 200.
+
+### Timestamp schema repair
+
+`ReconcileQuizTimestampColumns1796103000000` aligns the physical columns of
+`quizzes` and `quiz_questions` with the entities: `created_at` and `updated_at`.
+The frozen initial migration is retained; the forward repair also runs on fresh
+databases. Existing camelCase columns are renamed without deleting rows or
+changing timestamp values, defaults or types. Already aligned columns are left
+unchanged. Missing columns, or both spellings of the same column, stop migration
+for manual review instead of silently merging data. Take a backup before applying
+migrations; automatic rollback of this repair is deliberately disabled.

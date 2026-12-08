@@ -38,7 +38,7 @@ const namedObjects = new Map(
     .filter(([, t]) => t.flags & ts.TypeFlags.Object)
     .map(([name, type]) => [type.id, name]),
 );
-function propertyRules(name, schema) {
+function propertyRules(name, schema, parentName) {
   if (schema.type === 'string') {
     if (
       (name === 'id' || /Id$/.test(name)) &&
@@ -118,9 +118,10 @@ function propertyRules(name, schema) {
         'baseContentVersion',
         'assessmentVersion',
         'expectedVersion',
-        'questionCount',
       ].includes(name)
     )
+      schema.minimum = 1;
+    if (name === 'questionCount' && parentName !== 'InstructorQuizListItemData')
       schema.minimum = 1;
     if (name === 'limit') schema.maximum = 100;
     if (['maxScore', 'points', 'maxPoints'].includes(name))
@@ -130,7 +131,8 @@ function propertyRules(name, schema) {
     schema.uniqueItems = true;
     schema.items = { type: 'string', format: 'uuid' };
   }
-  if (schema.anyOf) schema.anyOf.forEach((s) => propertyRules(name, s));
+  if (schema.anyOf)
+    schema.anyOf.forEach((s) => propertyRules(name, s, parentName));
   return schema;
 }
 function schemaFor(type, expand = false) {
@@ -172,6 +174,7 @@ function schemaFor(type, expand = false) {
             p.valueDeclaration || p.declarations[0],
           ),
         ),
+        namedObjects.get(type.id),
       );
       if (!(p.flags & ts.SymbolFlags.Optional)) required.push(p.name);
     }
@@ -191,6 +194,52 @@ const definitions = Object.fromEntries(
     .map(([name, type]) => [name, schemaFor(type, true)]),
 );
 definitions.Uuid.format = 'uuid';
+Object.assign(definitions.CreateCourseReportRequest.properties.reason, {
+  minLength: 1,
+  maxLength: 200,
+  pattern: '\\S',
+});
+definitions.CreateCourseReportRequest.properties.description.maxLength = 5000;
+for (const branch of definitions.CourseReportData.properties.reviewedBy.anyOf) {
+  if (branch.type === 'string') branch.format = 'uuid';
+}
+for (const branch of definitions.UpdateCourseReportRequest.anyOf) {
+  branch.properties.expectedVersion.maximum = Number.MAX_SAFE_INTEGER;
+  Object.assign(branch.properties.resolution, { maxLength: 2000 });
+  if (branch.required.includes('resolution')) {
+    Object.assign(branch.properties.resolution, {
+      minLength: 1,
+      pattern: '\\S',
+    });
+  }
+}
+Object.assign(definitions.ModerateCourseRequest.properties.reason, {
+  minLength: 1,
+  maxLength: 2000,
+  pattern: '\\S',
+});
+definitions.ModerateCourseRequest.properties.expectedVersion.maximum =
+  Number.MAX_SAFE_INTEGER;
+for (const name of [
+  'WriteCourseRatingReviewRequest',
+  'CourseRatingReviewData',
+]) {
+  Object.assign(definitions[name].properties.rating, {
+    type: 'integer',
+    minimum: 1,
+    maximum: 5,
+  });
+  definitions[name].properties.comment.maxLength = 5000;
+}
+Object.assign(definitions.CourseRatingSummaryData.properties.reviewCount, {
+  type: 'integer',
+  minimum: 0,
+});
+for (const schema of definitions.CourseRatingSummaryData.properties
+  .averageRating.anyOf) {
+  if (schema.type === 'number')
+    Object.assign(schema, { minimum: 1, maximum: 5 });
+}
 definitions.IsoDateTime.format = 'date-time';
 definitions.CourseReviewNotificationEvent.properties.correlationId.format =
   'uuid';

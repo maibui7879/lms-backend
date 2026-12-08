@@ -23,7 +23,11 @@ describe('Enrollment endpoints (HTTP with repository test doubles)', () => {
   const courseId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const enrollmentId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const student = getMockUser('studentA');
-  const courseRepository = { findOneBy: jest.fn(), findBy: jest.fn() };
+  const courseRepository = {
+    findOne: jest.fn(),
+    findOneBy: jest.fn(),
+    findBy: jest.fn(),
+  };
   const enrollmentRepository = {
     manager: { transaction: jest.fn() },
     findOne: jest.fn(),
@@ -89,6 +93,9 @@ describe('Enrollment endpoints (HTTP with repository test doubles)', () => {
     );
     transactionManager.insert.mockResolvedValue({});
     courseRepository.findOneBy.mockResolvedValue(course());
+    courseRepository.findOne.mockImplementation(async ({ where }) =>
+      courseRepository.findOneBy(where),
+    );
     courseRepository.findBy.mockResolvedValue([course()]);
     enrollmentRepository.findOneBy.mockResolvedValue(null);
     enrollmentRepository.findAndCount.mockResolvedValue([[], 0]);

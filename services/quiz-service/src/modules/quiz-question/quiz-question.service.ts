@@ -59,19 +59,9 @@ export class QuizQuestionService {
         message: 'Course ownership is required',
         details: {},
       });
-    await this.course.requireQuizPlacement(
-      {
-        courseId: quiz.courseId,
-        ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
-        chapterId: quiz.chapterId,
-        lessonId: quiz.lessonId,
-        placement: quiz.placement,
-        title: quiz.title,
-        policy: quiz.policy,
-      } as CreateQuizRequest,
-      context,
-      false,
-    );
+    // Historical questions remain readable to their owner after revisions
+    // clone chapter/lesson IDs. Placement validation still gates mutations.
+    await this.course.requirePreviewAccess(quiz.courseId, context);
 
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;

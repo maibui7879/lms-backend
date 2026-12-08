@@ -36,6 +36,20 @@ repeating its first event and starving later events. No outbox rows are deleted.
 
 ## Existing course notifications
 
+Course reports use `REPORT_SUBMITTED` for the active administrator audience and
+`REPORT_RESOLVED` for the reporter when an administrator resolves or dismisses the
+report. Both require a `courseId` and a report ID in `resourceId`. Submission
+messages must not expose the reporter's identity or sensitive report text;
+administrators read details using the protected reports API. Delivery uses the
+existing idempotent inbox and Socket.IO path and needs no new notification table.
+
+Course moderation emits `COURSE_SUSPENDED` and `COURSE_UNSUSPENDED` through
+the same transactional outbox. These events target only the course owner and
+include the administrator's reason in `message`. Both `courseId` and the owner
+recipient are required; admin broadcast or course-less moderation events are
+rejected. Inbox and Socket.IO use the same existing delivery path. No new
+Notification database migration is needed for these two types.
+
 Supports Course/revision review decisions and successful enrollments. Enrollment
 events use course.enrollment.created.v2 and notify the student, deduplicated by
 enrollmentId. Course optionally supplies courseTitle without changing the snapshot

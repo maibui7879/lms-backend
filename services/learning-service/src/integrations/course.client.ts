@@ -2,6 +2,7 @@ import { HttpException, Injectable } from '@nestjs/common';
 import { parseContract } from '@lms/contracts';
 import type {
   CourseData,
+  CourseAccessData,
   CourseItemMigrationContext,
   CourseLearnerData,
   CourseLearningStructure,
@@ -22,6 +23,34 @@ export interface CourseRequestContext {
 
 @Injectable()
 export class CourseClient {
+  async assertEnrollmentCurrent(
+    enrollment: EnrollmentSnapshotData,
+    context: CourseRequestContext,
+  ) {
+    const query = new URLSearchParams({
+      userId: context.userId,
+      courseId: enrollment.courseId,
+    });
+    const raw = await this.get(
+      `/api/v1/internal/courses/access?${query}`,
+      context,
+      this.serviceToken('checkCourseAccess'),
+    );
+    const access = this.parse(() =>
+      parseContract('CourseAccessData', raw),
+    ) as CourseAccessData;
+    if (!access.allowed)
+      throw apiError(access.reason, 'Course access is no longer available');
+    if (
+      access.enrollmentId !== enrollment.enrollmentId ||
+      access.contentVersion !== enrollment.contentVersion
+    )
+      throw apiError(
+        'CONTENT_VERSION_MISMATCH',
+        'Enrollment changed; reload before continuing',
+      );
+  }
+
   async migrationContext(
     revisionId: string,
     requestId: string,
@@ -179,7 +208,12 @@ export class CourseClient {
             'Course returned an invalid enrollment',
           );
         }
-        if (course.status === 'PUBLISHED' && enrollment.status !== 'CANCELLED')
+        if (
+          course.status === 'PUBLISHED' &&
+          course.moderationStatus !== 'SUSPENDED' &&
+          course.instructorId.toLowerCase() !== userId &&
+          enrollment.status !== 'CANCELLED'
+        )
           yield {
             enrollment: {
               ...enrollment,
@@ -246,7 +280,10 @@ export class CourseClient {
   }
 
   private serviceToken(
-    scope: 'getLearningStructure' | 'getCourseItemMigrationContext',
+    scope:
+      | 'getLearningStructure'
+      | 'getCourseItemMigrationContext'
+      | 'checkCourseAccess',
   ): string {
     if (!['development', 'test'].includes(process.env.NODE_ENV ?? '')) {
       return createServiceToken('course', scope);

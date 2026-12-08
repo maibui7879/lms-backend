@@ -40,6 +40,7 @@ describe('Course creation to enrollment workflow', () => {
     },
   };
   const courseRepository = {
+    findOne: jest.fn(async () => state.course),
     create: jest.fn((value: unknown) => value),
     save: jest.fn(),
     findOneBy: jest.fn(),

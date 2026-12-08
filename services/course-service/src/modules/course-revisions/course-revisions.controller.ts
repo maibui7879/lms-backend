@@ -19,6 +19,8 @@ import type {
   CourseOutlineData,
   CourseRevisionData,
   CourseReviewData,
+  MyCourseReviewData,
+  MyCourseReviewQuery,
   CreateCourseRevisionRequest,
   PageData,
   PageQuery,
@@ -37,6 +39,7 @@ import {
   ReviewCourseRevisionPipe,
   RevisionVersionPipe,
   ReviewQueueQueryPipe,
+  MyCourseReviewQueryPipe,
 } from './dto/course-review-request.pipe';
 import { CourseRevisionsService } from './course-revisions.service';
 
@@ -160,6 +163,19 @@ export class CourseRevisionsController {
   ): Promise<ApiResponse<PageData<CourseData>>> {
     return {
       data: await this.revisions.reviewQueue(query, user),
+      meta: { requestId: String(request.headers['x-request-id']) },
+    };
+  }
+
+  @Get('admin/courses/my-reviews')
+  @UseGuards(CourseAuthGuard)
+  async myReviews(
+    @Query(new MyCourseReviewQueryPipe()) query: MyCourseReviewQuery,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ): Promise<ApiResponse<PageData<MyCourseReviewData>>> {
+    return {
+      data: await this.revisions.listMyReviews(query, user),
       meta: { requestId: String(request.headers['x-request-id']) },
     };
   }

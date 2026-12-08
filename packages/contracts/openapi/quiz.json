@@ -6,6 +6,146 @@
     "description": "Đặc tả theo hướng contract-first. Các endpoint nghiệp vụ không được triển khai trong package này. Chủ sở hữu cần xem xét các quyết định về chính sách.\n\n### Quy ước lỗi dùng chung\n\nResponse lỗi chỉ hiển thị mô tả ngắn tại từng endpoint để tránh lặp ví dụ JSON.\n\nCấu trúc lỗi được định nghĩa một lần trong schema `ApiErrorResponse`. Khi xử lý lỗi, đọc `error.code`, `error.message` và `error.details`; dùng mã request để tra cứu log.\n\nCác mã HTTP là quy ước chung; không có nghĩa mọi endpoint đều phát sinh tất cả các lỗi này."
   },
   "paths": {
+    "/api/v1/quizzes/mine": {
+      "get": {
+        "operationId": "listInstructorQuizzes",
+        "tags": [
+          "quiz"
+        ],
+        "description": "Role sử dụng: INSTRUCTOR. Liệt kê mọi Quiz trong các khóa học hiện thuộc giảng viên đang đăng nhập, gồm DRAFT, PUBLISHED và ARCHIVED, kể cả Quiz chưa được gắn vào giáo trình. Course Service xác nhận quyền sở hữu khóa học; courseId của người khác trả 403. Hỗ trợ search theo tên, courseId, page (mặc định 1), limit (mặc định 20, tối đa 100), sắp xếp mới nhất trước. Trả ID, title, courseId, chapterId, lessonId, questionCount, status, createdAt và toàn bộ policy; không trả nội dung câu hỏi hoặc đáp án. Schema bắt buộc courseId/chapterId, lessonId có thể null với Quiz cuối chương; tên khóa học/chương/bài học lấy từ Course Service.",
+        "x-access-policy": "INSTRUCTOR",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "courseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "items",
+                        "page",
+                        "limit",
+                        "total"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/InstructorQuizListItemData"
+                          }
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ApiMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ."
+          },
+          "401": {
+            "description": "Chưa đăng nhập hoặc token hết hạn."
+          },
+          "403": {
+            "description": "Không có quyền thực hiện."
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu."
+          },
+          "409": {
+            "description": "Xung đột phiên bản hoặc trạng thái."
+          },
+          "422": {
+            "description": "Không đáp ứng điều kiện nghiệp vụ."
+          },
+          "503": {
+            "description": "Dịch vụ tạm thời không khả dụng."
+          },
+          "504": {
+            "description": "Quá thời gian chờ dịch vụ."
+          }
+        }
+      }
+    },
     "/api/v1/quizzes": {
       "post": {
         "operationId": "createQuiz",
@@ -932,8 +1072,8 @@
         "tags": [
           "quiz"
         ],
-        "description": "Role sử dụng: STUDENT. Bắt đầu một attempt cho quiz PUBLISHED khi learner có enrollment/access hợp lệ, đã hoàn thành nội dung bắt buộc trước đó và chưa vượt maxAttempts; server tạo snapshot câu hỏi, policy và version trong cùng transaction.",
-        "x-access-policy": "STUDENT",
+        "description": "Role sử dụng: LEARNER. Bắt đầu một attempt cho quiz PUBLISHED khi learner có enrollment/access hợp lệ, đã hoàn thành nội dung bắt buộc trước đó và chưa vượt maxAttempts; server tạo snapshot câu hỏi, policy và version trong cùng transaction.",
+        "x-access-policy": "LEARNER",
         "security": [
           {
             "bearerAuth": []
@@ -2264,6 +2404,175 @@
           }
         ]
       },
+      "AdminModeratedCourseData": {
+        "type": "object",
+        "properties": {
+          "audit": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseModerationAuditData"
+            }
+          },
+          "category": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instructorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string"
+          },
+          "thumbnailUrl": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "uri"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "DRAFT"
+              },
+              {
+                "type": "string",
+                "const": "IN_REVIEW"
+              },
+              {
+                "type": "string",
+                "const": "PUBLISHED"
+              },
+              {
+                "type": "string",
+                "const": "REJECTED"
+              }
+            ]
+          },
+          "moderationStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "ACTIVE"
+              },
+              {
+                "type": "string",
+                "const": "SUSPENDED"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "contentVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "BEGINNER"
+              },
+              {
+                "type": "string",
+                "const": "INTERMEDIATE"
+              },
+              {
+                "type": "string",
+                "const": "ADVANCED"
+              },
+              {
+                "type": "string",
+                "const": "ALL_LEVELS"
+              }
+            ]
+          },
+          "language": {
+            "type": "string"
+          },
+          "prerequisites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targetAudience": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "learningOutcomes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "descriptionFormat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "PLAIN_TEXT"
+              },
+              {
+                "type": "string",
+                "const": "HTML"
+              }
+            ]
+          }
+        },
+        "required": [
+          "audit",
+          "id",
+          "instructorId",
+          "title",
+          "description",
+          "thumbnailUrl",
+          "status",
+          "moderationStatus",
+          "version",
+          "contentVersion",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
       "AdminUserQuery": {
         "type": "object",
         "properties": {
@@ -2442,6 +2751,14 @@
               {
                 "type": "string",
                 "const": "VERSION_CONFLICT"
+              },
+              {
+                "type": "string",
+                "const": "REPORT_ALREADY_PENDING"
+              },
+              {
+                "type": "string",
+                "const": "INVALID_REPORT_TRANSITION"
               },
               {
                 "type": "string",
@@ -3458,6 +3775,10 @@
               "contentVersion": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "enrolledAt": {
+                "type": "string",
+                "format": "date-time"
               }
             },
             "required": [
@@ -3953,6 +4274,18 @@
               }
             ]
           },
+          "moderationStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "ACTIVE"
+              },
+              {
+                "type": "string",
+                "const": "SUSPENDED"
+              }
+            ]
+          },
           "version": {
             "type": "integer",
             "minimum": 1
@@ -4065,6 +4398,7 @@
           "description",
           "thumbnailUrl",
           "status",
+          "moderationStatus",
           "version",
           "contentVersion",
           "createdAt",
@@ -4727,6 +5061,90 @@
         },
         "additionalProperties": false
       },
+      "CourseModerationAuditData": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "COURSE_SUSPENDED"
+              },
+              {
+                "type": "string",
+                "const": "COURSE_UNSUSPENDED"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "previousStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "ACTIVE"
+              },
+              {
+                "type": "string",
+                "const": "SUSPENDED"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "ACTIVE"
+              },
+              {
+                "type": "string",
+                "const": "SUSPENDED"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "targetId",
+          "actorId",
+          "action",
+          "reason",
+          "previousStatus",
+          "status",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "CourseModerationStatus": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "ACTIVE"
+          },
+          {
+            "type": "string",
+            "const": "SUSPENDED"
+          }
+        ]
+      },
       "CourseNotificationData": {
         "type": "object",
         "properties": {
@@ -4773,6 +5191,22 @@
               {
                 "type": "string",
                 "const": "COURSE_REJECTED"
+              },
+              {
+                "type": "string",
+                "const": "COURSE_SUSPENDED"
+              },
+              {
+                "type": "string",
+                "const": "COURSE_UNSUSPENDED"
+              },
+              {
+                "type": "string",
+                "const": "REPORT_SUBMITTED"
+              },
+              {
+                "type": "string",
+                "const": "REPORT_RESOLVED"
               },
               {
                 "type": "string",
@@ -5322,6 +5756,238 @@
         },
         "additionalProperties": false
       },
+      "CourseRatingReviewData": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "courseId",
+          "userId",
+          "rating",
+          "comment",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "CourseRatingSummaryData": {
+        "type": "object",
+        "properties": {
+          "averageRating": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 5
+              }
+            ]
+          },
+          "reviewCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "averageRating",
+          "reviewCount"
+        ],
+        "additionalProperties": false
+      },
+      "CourseReportData": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reporterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "IN_REVIEW"
+              },
+              {
+                "type": "string",
+                "const": "PENDING"
+              },
+              {
+                "type": "string",
+                "const": "RESOLVED"
+              },
+              {
+                "type": "string",
+                "const": "DISMISSED"
+              }
+            ]
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "reviewedBy": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "uuid"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolvedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "courseId",
+          "reporterId",
+          "reason",
+          "description",
+          "status",
+          "resolution",
+          "reviewedBy",
+          "createdAt",
+          "updatedAt",
+          "resolvedAt",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "CourseReportQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "IN_REVIEW"
+              },
+              {
+                "type": "string",
+                "const": "PENDING"
+              },
+              {
+                "type": "string",
+                "const": "RESOLVED"
+              },
+              {
+                "type": "string",
+                "const": "DISMISSED"
+              }
+            ]
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "CourseReportStatus": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "IN_REVIEW"
+          },
+          {
+            "type": "string",
+            "const": "PENDING"
+          },
+          {
+            "type": "string",
+            "const": "RESOLVED"
+          },
+          {
+            "type": "string",
+            "const": "DISMISSED"
+          }
+        ]
+      },
       "CourseReviewData": {
         "type": "object",
         "properties": {
@@ -5869,6 +6535,24 @@
         ],
         "additionalProperties": false
       },
+      "CourseSkillsQuery": {
+        "type": "object",
+        "properties": {
+          "view": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "LEARNING"
+              },
+              {
+                "type": "string",
+                "const": "MANAGEMENT"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "CourseSkillStatus": {
         "anyOf": [
           {
@@ -5926,6 +6610,25 @@
         },
         "required": [
           "title"
+        ],
+        "additionalProperties": false
+      },
+      "CreateCourseReportRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          }
+        },
+        "required": [
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -6130,6 +6833,18 @@
       "CreateDiscussionRequest": {
         "type": "object",
         "properties": {
+          "view": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "LEARNING"
+              },
+              {
+                "type": "string",
+                "const": "MANAGEMENT"
+              }
+            ]
+          },
           "body": {
             "type": "string",
             "minLength": 1
@@ -6577,6 +7292,37 @@
         ],
         "additionalProperties": false
       },
+      "DiscussionQuery": {
+        "type": "object",
+        "properties": {
+          "view": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "LEARNING"
+              },
+              {
+                "type": "string",
+                "const": "MANAGEMENT"
+              }
+            ]
+          },
+          "lessonId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
       "DomainErrorCode": {
         "anyOf": [
           {
@@ -6709,6 +7455,14 @@
           },
           {
             "type": "string",
+            "const": "REPORT_ALREADY_PENDING"
+          },
+          {
+            "type": "string",
+            "const": "INVALID_REPORT_TRANSITION"
+          },
+          {
+            "type": "string",
             "const": "REVISION_CONFLICT"
           },
           {
@@ -6811,6 +7565,10 @@
               {
                 "type": "string",
                 "const": "AUTHENTICATED"
+              },
+              {
+                "type": "string",
+                "const": "LEARNER"
               },
               {
                 "type": "string",
@@ -7520,6 +8278,100 @@
                 "const": "desc"
               }
             ]
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "InstructorQuizListItemData": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "chapterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lessonId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "uuid"
+              }
+            ]
+          },
+          "questionCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "DRAFT"
+              },
+              {
+                "type": "string",
+                "const": "PUBLISHED"
+              },
+              {
+                "type": "string",
+                "const": "ARCHIVED"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/QuizPolicy"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "courseId",
+          "chapterId",
+          "lessonId",
+          "questionCount",
+          "status",
+          "createdAt",
+          "policy"
+        ],
+        "additionalProperties": false
+      },
+      "InstructorQuizQuery": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "string"
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
           },
           "page": {
             "type": "integer",
@@ -9525,6 +10377,27 @@
           }
         ]
       },
+      "ModerateCourseRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "pattern": "\\S"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "reason",
+          "expectedVersion"
+        ],
+        "additionalProperties": false
+      },
       "MutationHeaders": {
         "type": "object",
         "properties": {
@@ -9539,6 +10412,162 @@
         "required": [
           "Idempotency-Key"
         ],
+        "additionalProperties": false
+      },
+      "MyCourseReviewData": {
+        "type": "object",
+        "properties": {
+          "course": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "thumbnailUrl": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "format": "uri"
+                      }
+                    ]
+                  },
+                  "instructorId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "DRAFT"
+                      },
+                      {
+                        "type": "string",
+                        "const": "IN_REVIEW"
+                      },
+                      {
+                        "type": "string",
+                        "const": "PUBLISHED"
+                      },
+                      {
+                        "type": "string",
+                        "const": "REJECTED"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "title",
+                  "thumbnailUrl",
+                  "instructorId",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "APPROVE"
+              },
+              {
+                "type": "string",
+                "const": "REJECT"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "PUBLISHED"
+              },
+              {
+                "type": "string",
+                "const": "REJECTED"
+              }
+            ]
+          },
+          "reviewedBy": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rejectionReason": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "course",
+          "id",
+          "courseId",
+          "decision",
+          "status",
+          "reviewedBy",
+          "reviewedAt",
+          "rejectionReason",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "MyCourseReviewQuery": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "APPROVE"
+              },
+              {
+                "type": "string",
+                "const": "REJECT"
+              }
+            ]
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
         "additionalProperties": false
       },
       "NotificationAdministratorsData": {
@@ -9698,6 +10727,22 @@
                   },
                   {
                     "type": "string",
+                    "const": "COURSE_SUSPENDED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "COURSE_UNSUSPENDED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "REPORT_SUBMITTED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "REPORT_RESOLVED"
+                  },
+                  {
+                    "type": "string",
                     "const": "REVISION_APPROVED"
                   },
                   {
@@ -9832,6 +10877,22 @@
           {
             "type": "string",
             "const": "COURSE_REJECTED"
+          },
+          {
+            "type": "string",
+            "const": "COURSE_SUSPENDED"
+          },
+          {
+            "type": "string",
+            "const": "COURSE_UNSUSPENDED"
+          },
+          {
+            "type": "string",
+            "const": "REPORT_SUBMITTED"
+          },
+          {
+            "type": "string",
+            "const": "REPORT_RESOLVED"
           },
           {
             "type": "string",
@@ -12368,6 +13429,67 @@
         ],
         "additionalProperties": false
       },
+      "UpdateCourseReportRequest": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "expectedVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "type": "string",
+                "const": "IN_REVIEW"
+              },
+              "resolution": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "expectedVersion",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "expectedVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "RESOLVED"
+                  },
+                  {
+                    "type": "string",
+                    "const": "DISMISSED"
+                  }
+                ]
+              },
+              "resolution": {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "expectedVersion",
+              "status",
+              "resolution"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "UpdateCourseRequest": {
         "type": "object",
         "properties": {
@@ -13372,6 +14494,24 @@
         },
         "required": [
           "expectedVersion"
+        ],
+        "additionalProperties": false
+      },
+      "WriteCourseRatingReviewRequest": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 5000
+          }
+        },
+        "required": [
+          "rating"
         ],
         "additionalProperties": false
       }

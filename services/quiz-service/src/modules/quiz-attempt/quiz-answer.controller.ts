@@ -83,7 +83,11 @@ export class QuizAnswerController {
     @Req() request: Request,
   ): Promise<ApiResponse<StartAttemptData>> {
     return apiResponse(
-      await this.attempts.get(id.toLowerCase(), user),
+      await this.attempts.get(
+        id.toLowerCase(),
+        user,
+        String(request.headers['x-request-id']),
+      ),
       String(request.headers['x-request-id']),
     );
   }
@@ -141,7 +145,7 @@ export class QuizAnswerController {
     }
     const requestId = String(request.headers['x-request-id']);
     return apiResponse(
-      await this.attempts.saveAnswers(id.toLowerCase(), body, user),
+      await this.attempts.saveAnswers(id.toLowerCase(), body, user, requestId),
       requestId,
     );
   }

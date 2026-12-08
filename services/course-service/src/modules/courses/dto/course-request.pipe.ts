@@ -85,18 +85,7 @@ export class InstructorCourseQueryPipe implements PipeTransform<
 
 export function validateCourseId(value: string): string {
   try {
-    parseContract('CourseData', {
-      id: value,
-      instructorId: '00000000-0000-4000-8000-000000000000',
-      title: 'placeholder',
-      description: '',
-      thumbnailUrl: null,
-      status: 'DRAFT',
-      version: 1,
-      contentVersion: 1,
-      createdAt: '2020-01-01T00:00:00Z',
-      updatedAt: '2020-01-01T00:00:00Z',
-    });
+    parseContract('Uuid', value);
     return value;
   } catch {
     throw new BadRequestException({

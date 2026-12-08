@@ -7,6 +7,7 @@ import type {
 import type { EnrollmentSnapshotData } from './enrollment';
 
 export type CourseStatus = 'DRAFT' | 'IN_REVIEW' | 'PUBLISHED' | 'REJECTED';
+export type CourseModerationStatus = 'ACTIVE' | 'SUSPENDED';
 export type CourseLevel =
   'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL_LEVELS';
 /** Thông tin bổ sung tùy chọn để tương thích với khóa học đã tồn tại. */
@@ -32,6 +33,7 @@ export interface CourseData extends CourseMetadata {
   description: string;
   thumbnailUrl: string | null;
   status: CourseStatus;
+  moderationStatus: CourseModerationStatus;
   version: number;
   contentVersion: number;
   createdAt: string;
@@ -137,6 +139,51 @@ export interface CourseReviewData {
   reviewedAt: string;
   rejectionReason: string | null;
   version: number;
+}
+export interface MyCourseReviewQuery extends PageQuery {
+  decision?: 'APPROVE' | 'REJECT';
+}
+export interface MyCourseReviewData extends CourseReviewData {
+  course: {
+    title: string;
+    thumbnailUrl: string | null;
+    instructorId: Uuid;
+    status: CourseStatus;
+  } | null;
+}
+/** Learner rating, distinct from the authoring approval review above. */
+export interface CourseRatingReviewData {
+  id: Uuid;
+  courseId: Uuid;
+  userId: Uuid;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface WriteCourseRatingReviewRequest {
+  rating: number;
+  comment?: string;
+}
+export interface CourseRatingSummaryData {
+  averageRating: number | null;
+  reviewCount: number;
+}
+export interface ModerateCourseRequest extends VersionRequest {
+  reason: string;
+}
+export interface CourseModerationAuditData {
+  id: Uuid;
+  targetId: Uuid;
+  actorId: Uuid;
+  action: 'COURSE_SUSPENDED' | 'COURSE_UNSUSPENDED';
+  reason: string;
+  previousStatus: CourseModerationStatus;
+  status: CourseModerationStatus;
+  createdAt: string;
+}
+export interface AdminModeratedCourseData extends CourseData {
+  audit: CourseModerationAuditData[];
 }
 export interface ChapterData {
   id: Uuid;
@@ -272,9 +319,20 @@ export interface DiscussionData {
   updatedAt: string;
 }
 export interface CreateDiscussionRequest {
+  /** Selects a read/write context, never grants management privileges. */
+  view?: 'LEARNING' | 'MANAGEMENT';
   body: string;
   lessonId?: Uuid;
   parentId?: Uuid;
+}
+export interface DiscussionQuery extends PageQuery {
+  /** LEARNING requires enrollment; MANAGEMENT requires owner/admin access. */
+  view?: 'LEARNING' | 'MANAGEMENT';
+  lessonId?: Uuid;
+}
+export interface CourseSkillsQuery {
+  /** Staff default to authorized management; use LEARNING for enrolled skills. */
+  view?: 'LEARNING' | 'MANAGEMENT';
 }
 export interface UpdateDiscussionRequest extends VersionRequest {
   body: string;

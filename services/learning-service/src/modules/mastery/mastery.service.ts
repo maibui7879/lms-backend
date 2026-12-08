@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { canLearn } from '@lms/auth';
 import type { EntityManager } from 'typeorm';
 import type {
   AuthUser,
@@ -124,8 +125,8 @@ export class MasteryService {
       data: Omit<MasteryData, 'updatedAt'>,
     ) => Promise<T>,
   ): Promise<T> {
-    if (user.role !== 'STUDENT' || user.status !== 'ACTIVE')
-      throw apiError('FORBIDDEN', 'An active student account is required');
+    if (!canLearn(user))
+      throw apiError('FORBIDDEN', 'An active learner account is required');
 
     for await (const enrollment of this.courses.enrollments(context)) {
       if (

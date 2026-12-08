@@ -180,7 +180,7 @@ describe('Course RS256 authentication', () => {
       }),
     });
     await expect(guard.canActivate(context)).rejects.toMatchObject({
-      status: 403,
+      status: 401,
     });
     expect(request.user).toBeUndefined();
   });

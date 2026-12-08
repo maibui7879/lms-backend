@@ -137,6 +137,7 @@ describe('Additional transactional notification producers', () => {
   it.each([false, true])(
     'targets the instructor or original root author (reply=%s)',
     async (reply) => {
+      course.status = 'PUBLISHED';
       await new DiscussionsService(db).create(
         id,
         { body: 'Question', ...(reply ? { parentId: id } : {}) },
@@ -153,6 +154,7 @@ describe('Additional transactional notification producers', () => {
   it.each([false, true])(
     'skips actor self notifications (reply=%s)',
     async (reply) => {
+      course.status = 'PUBLISHED';
       await new DiscussionsService(db).create(
         id,
         { body: 'Question', ...(reply ? { parentId: id } : {}) },

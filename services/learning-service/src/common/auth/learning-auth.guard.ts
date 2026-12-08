@@ -77,10 +77,12 @@ export class LearningAuthGuard implements CanActivate {
       claims.sub,
       typeof requestId === 'string' ? requestId : undefined,
     );
-    if (access.status !== 'ACTIVE' || access.role !== claims.role)
+    if (access.status !== 'ACTIVE')
+      throw apiError('FORBIDDEN', 'Account is inactive');
+    if (access.role !== claims.role)
       throw apiError(
-        'FORBIDDEN',
-        'Account is inactive or its role has changed',
+        'UNAUTHORIZED',
+        'Token permissions have changed; refresh the session',
       );
     request.user = {
       id: claims.sub,

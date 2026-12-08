@@ -8,6 +8,7 @@ export * from './events/attempt-graded.v1';
 export * from './common/pagination';
 export * from './http/identity';
 export * from './http/course';
+export * from './http/course-report';
 export * from './http/notification';
 export * from './http/quiz';
 export * from './http/learning';

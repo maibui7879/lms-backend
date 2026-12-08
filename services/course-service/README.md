@@ -327,3 +327,18 @@ Container luôn dùng `MOCK_AUTH=false`, `DB_SYNC=false`, `NODE_ENV=production`.
 - Chuỗi cũ vẫn được nhận để tương thích. CourseData luôn trả category dạng mảng khi field tồn tại, kể cả dữ liệu JSONB cũ; không cần sửa trực tiếp database.
 - GET courses và instructor/courses giữ query `?category=Lập trình`: khớp một phần tử của danh sách hoặc chuỗi lưu theo định dạng cũ. Các bộ lọc tag/level/language kết hợp bằng AND; không lọc kiểu substring.
 - Chưa bổ sung registry, API liệt kê hoặc tạo danh mục độc lập. Mỗi course vẫn lưu tên danh mục trong metadata JSONB.
+
+## Migration bootstrap and database regression tests
+
+`InitialCourseSchema1795132799000` creates the eight frozen base tables before
+the incremental migrations run. It does not derive DDL from current entities.
+A complete compatible legacy base is adopted without rewriting data; incomplete
+Course tables, incompatible owned columns or inconsistent Course migration
+history cause migration to stop for review. Unrelated tables and migration
+records from other services are ignored. Automatic bootstrap rollback is disabled
+because adopted tables can contain existing data.
+
+The optional PostgreSQL E2E suite uses `TEST_DATABASE_URL` for a dedicated test
+database. It now runs actual migrations with `DB_SYNC=false`, rather than hiding
+missing migrations through synchronization. Creating a course starts content
+version at 1; adding a chapter, lesson and reading item advances it to 4.

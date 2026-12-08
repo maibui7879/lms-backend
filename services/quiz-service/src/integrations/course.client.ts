@@ -18,10 +18,74 @@ export interface CourseRequestContext {
 
 @Injectable()
 export class CourseClient {
-  async requireLearnerQuizAccess(
-    quiz: CreateQuizRequest & { id: string; assessmentVersion: number },
+  /** Course Service is the authority for the current course owner. */
+  async managedCourseIds(
     userId: string,
     context: CourseRequestContext,
+    courseId?: string,
+  ): Promise<string[]> {
+    const parseOwnedCourse = (raw: unknown) => {
+      try {
+        const course = parseContract('CourseData', raw);
+        if (course.instructorId.toLowerCase() !== userId.toLowerCase())
+          throw new Error('Course belongs to another instructor');
+        return course.id.toLowerCase();
+      } catch {
+        throw this.domainError(
+          'SERVICE_UNAVAILABLE',
+          'Course returned invalid ownership data',
+        );
+      }
+    };
+
+    if (courseId) {
+      const id = parseOwnedCourse(
+        await this.get(
+          `/api/v1/instructor/courses/${courseId}`,
+          context,
+          'NOT_COURSE_OWNER',
+        ),
+      );
+      if (id !== courseId.toLowerCase())
+        throw this.domainError(
+          'SERVICE_UNAVAILABLE',
+          'Course returned a different course',
+        );
+      return [id];
+    }
+
+    const ids = new Set<string>();
+    const limit = 100;
+    for (let page = 1; ; page++) {
+      const raw = await this.get(
+        `/api/v1/instructor/courses?page=${page}&limit=${limit}`,
+        context,
+        'NOT_COURSE_OWNER',
+      );
+      if (!raw || typeof raw !== 'object')
+        throw this.domainError('SERVICE_UNAVAILABLE', 'Invalid course list');
+      const data = raw as Record<string, unknown>;
+      if (
+        data.page !== page ||
+        data.limit !== limit ||
+        typeof data.total !== 'number' ||
+        !Number.isSafeInteger(data.total) ||
+        data.total < 0 ||
+        !Array.isArray(data.items) ||
+        data.items.length !==
+          Math.min(limit, Math.max(0, data.total - (page - 1) * limit))
+      )
+        throw this.domainError('SERVICE_UNAVAILABLE', 'Invalid course list');
+      for (const item of data.items) ids.add(parseOwnedCourse(item));
+      if (page * limit >= data.total) return [...ids];
+    }
+  }
+
+  async requireLearnerCourseAccess(
+    courseId: string,
+    userId: string,
+    context: CourseRequestContext,
+    startedAt?: Date,
   ): Promise<Extract<CourseAccessData, { allowed: true }>> {
     const local = ['development', 'test'].includes(process.env.NODE_ENV ?? '');
     const token = local
@@ -36,7 +100,7 @@ export class CourseClient {
         'SERVICE_UNAVAILABLE',
         'Course service credential is not configured',
       );
-    const query = new URLSearchParams({ userId, courseId: quiz.courseId });
+    const query = new URLSearchParams({ userId, courseId });
     const rawAccess = await this.get(
       `/api/v1/internal/courses/access?${query}`,
       {
@@ -64,6 +128,28 @@ export class CourseClient {
         'Course access is required to view this quiz',
       );
     }
+    if (
+      startedAt &&
+      access.enrolledAt &&
+      startedAt.getTime() < Date.parse(access.enrolledAt)
+    )
+      throw this.domainError(
+        'ENROLLMENT_REQUIRED',
+        'Attempt belongs to an earlier enrollment',
+      );
+    return access;
+  }
+
+  async requireLearnerQuizAccess(
+    quiz: CreateQuizRequest & { id: string; assessmentVersion: number },
+    userId: string,
+    context: CourseRequestContext,
+  ): Promise<Extract<CourseAccessData, { allowed: true }>> {
+    const access = await this.requireLearnerCourseAccess(
+      quiz.courseId,
+      userId,
+      context,
+    );
     const outline = this.parseOutline(
       await this.get(
         `/api/v1/courses/${quiz.courseId}/outline`,
@@ -77,26 +163,23 @@ export class CourseClient {
         'CONTENT_VERSION_MISMATCH',
         'Course outline does not match the enrollment version',
       );
-    const chapter = outline.chapters.find(
-      (item) => item.id.toLowerCase() === quiz.chapterId.toLowerCase(),
-    );
+    const quizId = quiz.id.toLowerCase();
     const reference =
       quiz.placement === 'SECTION_END'
-        ? chapter?.endSectionQuiz
-        : chapter?.lessons
+        ? outline.chapters
+            .map((chapter) => chapter.endSectionQuiz)
+            .find((item) => item?.quizId.toLowerCase() === quizId)
+        : outline.chapters
+            .flatMap((chapter) => chapter.lessons)
+            .flatMap((lesson) => lesson.items)
             .find(
-              (lesson) =>
-                lesson.id.toLowerCase() === quiz.lessonId.toLowerCase(),
-            )
-            ?.items.find(
               (item) =>
-                item.type === 'QUIZ' &&
-                item.quizId.toLowerCase() === quiz.id.toLowerCase(),
+                item.type === 'QUIZ' && item.quizId.toLowerCase() === quizId,
             );
     if (
       !reference ||
       !('quizId' in reference) ||
-      reference.quizId.toLowerCase() !== quiz.id.toLowerCase() ||
+      reference.quizId.toLowerCase() !== quizId ||
       reference.assessmentVersion !== quiz.assessmentVersion
     )
       throw this.domainError(
@@ -257,26 +340,23 @@ export class CourseClient {
       context,
       true,
     );
-    const chapter = outline.chapters.find(
-      (item) => item.id.toLowerCase() === quiz.chapterId.toLowerCase(),
-    );
+    const quizId = quiz.id.toLowerCase();
+    const endSectionReference = outline.chapters
+      .map((chapter) => chapter.endSectionQuiz)
+      .find((item) => item?.quizId.toLowerCase() === quizId);
+    const lessonReference = outline.chapters
+      .flatMap((chapter) => chapter.lessons)
+      .flatMap((lesson) => lesson.items)
+      .find(
+        (item) => item.type === 'QUIZ' && item.quizId.toLowerCase() === quizId,
+      );
     const matches =
       quiz.placement === 'SECTION_END'
-        ? chapter?.endSectionQuiz?.quizId.toLowerCase() ===
-            quiz.id.toLowerCase() &&
-          chapter.endSectionQuiz.assessmentVersion === quiz.assessmentVersion &&
-          chapter.endSectionQuiz.passingScorePercent ===
+        ? endSectionReference?.assessmentVersion === quiz.assessmentVersion &&
+          endSectionReference.passingScorePercent ===
             quiz.policy.passingScorePercent
-        : chapter?.lessons.some(
-            (lesson) =>
-              lesson.id.toLowerCase() === quiz.lessonId.toLowerCase() &&
-              lesson.items.some(
-                (item) =>
-                  item.type === 'QUIZ' &&
-                  item.quizId.toLowerCase() === quiz.id.toLowerCase() &&
-                  item.assessmentVersion === quiz.assessmentVersion,
-              ),
-          );
+        : lessonReference?.type === 'QUIZ' &&
+          lessonReference.assessmentVersion === quiz.assessmentVersion;
     if (!matches)
       throw this.domainError(
         'CONTENT_VERSION_MISMATCH',

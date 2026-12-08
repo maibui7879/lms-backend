@@ -325,13 +325,20 @@ export class CompletionPolicyService {
       course.status !== 'PUBLISHED'
     )
       throw new ForbiddenException('Enrollment or course ownership required');
-    if (user.role !== 'ADMIN' && course.instructorId !== user.id) {
+    {
+      const manager = user.role === 'ADMIN' || course.instructorId === user.id;
+      if (course.instructorId.toLowerCase() === user.id.toLowerCase())
+        return course;
+      if (course.status !== 'PUBLISHED' && manager) return course;
       const enrollment = await this.policies.manager.findOneBy(Enrollment, {
         courseId,
         userId: user.id,
         status: In(['ACTIVE', 'COMPLETED']),
       });
-      if (!enrollment) throw new ForbiddenException('Enrollment required');
+      if (!enrollment) {
+        if (manager) return course;
+        throw new ForbiddenException('Enrollment required');
+      }
       const contentVersion = enrollment.contentVersion;
       if (
         !Number.isSafeInteger(contentVersion) ||
@@ -362,7 +369,6 @@ export class CompletionPolicyService {
         publishedRevisionId: revision?.id ?? null,
       });
     }
-    return course;
   }
 
   private async assertEditableCourse(

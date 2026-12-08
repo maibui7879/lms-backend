@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
+import { canLearn } from '@lms/auth';
 import type {
   AuthUser,
   CourseItemMigrationContext,
@@ -41,7 +42,7 @@ export class RevisionMetadataService {
       return;
     if (
       !ownerOnly &&
-      user.role === 'STUDENT' &&
+      canLearn(user) &&
       (await this.db.getRepository(Enrollment).findOneBy({
         courseId,
         userId: user.id,

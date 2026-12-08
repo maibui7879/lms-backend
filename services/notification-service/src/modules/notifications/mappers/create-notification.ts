@@ -39,6 +39,10 @@ export function createNotification(
         'REVISION_SUBMITTED',
         'DISCUSSION_CREATED',
         'DISCUSSION_REPLIED',
+        'COURSE_SUSPENDED',
+        'COURSE_UNSUSPENDED',
+        'REPORT_SUBMITTED',
+        'REPORT_RESOLVED',
       ],
       'learning-service': [
         'COURSE_COMPLETED',
@@ -50,6 +54,7 @@ export function createNotification(
       'INSTRUCTOR_REQUESTED',
       'COURSE_SUBMITTED',
       'REVISION_SUBMITTED',
+      'REPORT_SUBMITTED',
     ];
     if (
       !allowed[event.producer].includes(payload.type) ||
@@ -57,7 +62,9 @@ export function createNotification(
         adminTypes.includes(payload.type) ||
       !payload.message.trim() ||
       payload.message.length > 10000 ||
-      (event.producer !== 'identity-service' && payload.courseId === null)
+      (event.producer !== 'identity-service' && payload.courseId === null) ||
+      (['REPORT_SUBMITTED', 'REPORT_RESOLVED'].includes(payload.type) &&
+        payload.resourceId === null)
     ) {
       throw new ContractValidationError('NotificationRequestedEvent', [
         'Invalid producer, audience or content',

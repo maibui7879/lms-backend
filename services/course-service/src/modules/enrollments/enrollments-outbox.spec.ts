@@ -37,9 +37,10 @@ describe('Enrollment/outbox atomicity (transaction double)', () => {
       entity === Enrollment
         ? repository
         : {
-            findOneBy: async () => ({
+            findOne: async () => ({
               id,
               status: 'PUBLISHED',
+              instructorId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
               contentVersion: 7,
             }),
           },
@@ -74,6 +75,26 @@ describe('Enrollment/outbox atomicity (transaction double)', () => {
     expect(committed[1]).toMatchObject({
       event: { payload: result, correlationId: 'request-id' },
     });
+  });
+  it.each(['INSTRUCTOR', 'ADMIN'] as const)(
+    'allows %s to enroll as a learner',
+    async (role) => {
+      await expect(
+        service.create(id, { ...user, role }),
+      ).resolves.toMatchObject({ userId: user.id });
+      expect(committed).toHaveLength(2);
+    },
+  );
+  it('rejects enrollment in the actor own course before any write', async () => {
+    await expect(
+      service.create(id, {
+        ...user,
+        id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        role: 'INSTRUCTOR',
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(save).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
   });
 
   it('does not commit enrollment if event insertion fails', async () => {
