@@ -163,26 +163,23 @@ export class CourseClient {
         'CONTENT_VERSION_MISMATCH',
         'Course outline does not match the enrollment version',
       );
-    const chapter = outline.chapters.find(
-      (item) => item.id.toLowerCase() === quiz.chapterId.toLowerCase(),
-    );
+    const quizId = quiz.id.toLowerCase();
     const reference =
       quiz.placement === 'SECTION_END'
-        ? chapter?.endSectionQuiz
-        : chapter?.lessons
+        ? outline.chapters
+            .map((chapter) => chapter.endSectionQuiz)
+            .find((item) => item?.quizId.toLowerCase() === quizId)
+        : outline.chapters
+            .flatMap((chapter) => chapter.lessons)
+            .flatMap((lesson) => lesson.items)
             .find(
-              (lesson) =>
-                lesson.id.toLowerCase() === quiz.lessonId.toLowerCase(),
-            )
-            ?.items.find(
               (item) =>
-                item.type === 'QUIZ' &&
-                item.quizId.toLowerCase() === quiz.id.toLowerCase(),
+                item.type === 'QUIZ' && item.quizId.toLowerCase() === quizId,
             );
     if (
       !reference ||
       !('quizId' in reference) ||
-      reference.quizId.toLowerCase() !== quiz.id.toLowerCase() ||
+      reference.quizId.toLowerCase() !== quizId ||
       reference.assessmentVersion !== quiz.assessmentVersion
     )
       throw this.domainError(
@@ -343,26 +340,22 @@ export class CourseClient {
       context,
       true,
     );
-    const chapter = outline.chapters.find(
-      (item) => item.id.toLowerCase() === quiz.chapterId.toLowerCase(),
-    );
+    const quizId = quiz.id.toLowerCase();
+    const endSectionReference = outline.chapters
+      .map((chapter) => chapter.endSectionQuiz)
+      .find((item) => item?.quizId.toLowerCase() === quizId);
+    const lessonReference = outline.chapters
+      .flatMap((chapter) => chapter.lessons)
+      .flatMap((lesson) => lesson.items)
+      .find(
+        (item) => item.type === 'QUIZ' && item.quizId.toLowerCase() === quizId,
+      );
     const matches =
       quiz.placement === 'SECTION_END'
-        ? chapter?.endSectionQuiz?.quizId.toLowerCase() ===
-            quiz.id.toLowerCase() &&
-          chapter.endSectionQuiz.assessmentVersion === quiz.assessmentVersion &&
-          chapter.endSectionQuiz.passingScorePercent ===
+        ? endSectionReference?.assessmentVersion === quiz.assessmentVersion &&
+          endSectionReference.passingScorePercent ===
             quiz.policy.passingScorePercent
-        : chapter?.lessons.some(
-            (lesson) =>
-              lesson.id.toLowerCase() === quiz.lessonId.toLowerCase() &&
-              lesson.items.some(
-                (item) =>
-                  item.type === 'QUIZ' &&
-                  item.quizId.toLowerCase() === quiz.id.toLowerCase() &&
-                  item.assessmentVersion === quiz.assessmentVersion,
-              ),
-          );
+        : lessonReference?.assessmentVersion === quiz.assessmentVersion;
     if (!matches)
       throw this.domainError(
         'CONTENT_VERSION_MISMATCH',
@@ -568,3 +561,4 @@ export class CourseClient {
     );
   }
 }
+
