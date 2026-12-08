@@ -1345,3 +1345,23 @@ cho kiểm thử hệ thống thật.
 trong `.gitignore`. Các env, Dockerfile và thay đổi local chưa commit của
 chủ dự án nằm ngoài phạm vi bàn giao. Bằng chứng:
 `D:/lms/learning-fe-checks/2026-12-08/learning-merge/`.
+
+
+## 09/12/2026 - Xử lý conflict Learning với main
+
+Đã merge main `ef35d0f` vào Learning. Xung đột nội dung nằm trong `.gitignore`:
+giữ `.cache/` của main và các quy tắc bỏ qua AGENTS/Copilot của Learning.
+RecommendationsService tự merge sạch, xác nhận mã vẫn xử lý nhóm tối đa 4
+khóa bằng Promise.all, lấy đủ ứng viên trước khi xếp hạng và phân trang.
+Bộ regression batch 4, clock chung, quyền học và thiếu bằng chứng vẫn đạt.
+
+Sau merge: 14 suite/84 unit test Learning đạt; build toàn Learning với source
+Contracts/Auth mới đạt. 22 API mock chạy bằng Contracts vừa build đạt.
+FE sau merge gọi backend thật qua Gateway: Gợi ý 200; ba màn không ghi nhận
+HTTP/JS error; PDF/QR đúng. CSV tiến độ đủ 105 học viên và bảng điểm cũng đủ
+105 học viên, có nhiều dòng theo Quiz. Chưa chạy toàn bộ PostgreSQL E2E và
+không triển khai server trong lượt đồng bộ Git này.
+
+Không thay env, không thêm file AI agent. Bản phục hồi các file local đang sửa
+được giữ riêng, không đưa vào commit. Bằng chứng:
+`D:/lms/learning-fe-checks/2026-12-08/main-conflict/`.
