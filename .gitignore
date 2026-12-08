@@ -7,10 +7,8 @@ coverage/
 *.log
 .DS_Store
 *.tsbuildinfo
-<<<<<<< HEAD
-=======
 .cache/
->>>>>>> main
 
 # Local AI agent instructions
 AGENTS.md
+.github/copilot-instructions.md
