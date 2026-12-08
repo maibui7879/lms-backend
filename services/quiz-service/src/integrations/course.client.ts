@@ -355,7 +355,8 @@ export class CourseClient {
         ? endSectionReference?.assessmentVersion === quiz.assessmentVersion &&
           endSectionReference.passingScorePercent ===
             quiz.policy.passingScorePercent
-        : lessonReference?.assessmentVersion === quiz.assessmentVersion;
+        : lessonReference?.type === 'QUIZ' &&
+          lessonReference.assessmentVersion === quiz.assessmentVersion;
     if (!matches)
       throw this.domainError(
         'CONTENT_VERSION_MISMATCH',
