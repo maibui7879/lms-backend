@@ -1278,3 +1278,70 @@ Rollback server:
 `/opt/lms-backend/hotfixes/recommendations-20261205/rollback-command.json`.
 Chưa commit/push; giữ `feat/learning/progress`, không đưa env hoặc AI agent
 vào thay đổi bàn giao.
+
+
+## 08/12/2026 - ADP-02/ADP-03 sửa API Gợi ý bị 504
+
+Vị trí:
+
+- `services/learning-service/src/modules/recommendations/recommendations.service.ts`:
+  điều phối lấy và xếp hạng gợi ý theo kỹ năng yếu.
+- `services/learning-service/src/modules/recommendations/recommendations-performance.spec.ts`:
+  kiểm tra giới hạn đồng thời, xếp hạng, phân trang, quyền và lỗi nguồn.
+
+API giữ nguyên: `GET /api/v1/learning/me/recommendations?page=1&limit=3`.
+Gateway public: `https://savlivo.online/api/v1/learning/me/recommendations`.
+Cần access token Identity thật; không đăng nhập trả 401.
+
+Nguyên nhân: bản main ef35d0f xử lý lần lượt từng enrollment. Tài khoản thử có
+nhiều khóa khiến Learning mất 15,539 giây; Gateway hết thời gian chờ và trả 504.
+Bản sửa chia thành nhóm tối đa 4 khóa chạy đồng thời, dùng một mốc thời gian DB
+cho cùng request. Thu thập đầy đủ ứng viên, xếp hạng chung rồi mới phân trang.
+Không lấy sớm 3 gợi ý đầu hoặc bỏ các khóa nằm cuối danh sách.
+
+Luật nghiệp vụ giữ nguyên: Course xác nhận enrollment, lấy đúng contentVersion;
+Mastery đánh giá bằng chứng và kỹ năng yếu; Progress/prerequisite kiểm tra bài
+được mở; Quiz kiểm tra nội dung hợp lệ. Quyền vẫn dùng canLearn của main cho
+STUDENT/INSTRUCTOR/ADMIN ACTIVE. Lỗi nguồn vẫn được trả ra, không biến thành
+một danh sách rỗng thành công.
+
+Ví dụ dễ hiểu: nếu 8 khóa đều cần khoảng 1 giây để xét, cách cũ minh họa cần
+8 lượt nối tiếp; cách mới xét 4 khóa một lượt, khoảng 2 lượt. Đây là ví dụ
+cách chạy, không phải cam kết thời gian. Bài bị khóa vẫn không được gợi ý.
+
+Kiểm tra: 4 suite / 17 test đạt, gồm dữ liệu nằm ở batch cuối vẫn vào xếp hạng,
+tối đa 4 khóa chạy cùng lúc, dùng chung clock, thiếu bằng chứng, sai quyền,
+không enrollment và lỗi provider. TypeScript và định dạng đạt. API thật sau
+cập nhật trả 200 ở 3 lần liên tiếp qua tên miền: 6,647 / 5,423 / 5,427 giây;
+không đăng nhập trả 401. Đầu ra khớp bản trước (tài khoản thử có 0 gợi ý hợp lệ),
+các trường hợp có gợi ý và xếp hạng được kiểm tra trong bộ unit test.
+
+Đã cập nhật riêng Learning bằng image `lms-learning:recommendations-0c3d70b`;
+cả 7 container healthy và xác nhận chỉ Learning khởi động lại. Không migration,
+không sửa database hoặc restart các dịch vụ khác. Có bản rollback tại server.
+Code ở nhánh local `perf/learning-recommendations`, commit `0c3d70b`, chưa push.
+Cần đưa bản sửa này vào lần phát hành chính thức để tránh bị image cũ ghi đè.
+API đã hết 504 trong các lượt kiểm tra này; chưa kết luận tải lớn hoặc phản hồi
+tức thì vì vẫn cần khoảng 5-7 giây với tài khoản thử.
+
+
+## 08/12/2026 - Gộp ADP-02/ADP-03 về nhánh Learning
+
+Nhánh `feat/learning/progress` vốn đã có batch tối đa 4 khóa (7c24a41). Bản
+bàn giao giữ nguyên phần này, bổ sung `canLearn` trong `packages/auth/src/index.ts`,
+áp dụng cho RecommendationsService và thêm recommendations-performance.spec.ts.
+Mã service/Auth khớp bản đã kiểm tra trên server, không thay luật xếp hạng,
+điều kiện mở bài hoặc công thức Mastery.
+
+Đã build toàn Learning với source Contracts/Auth của nhánh này. 13 suite /
+82 unit test đạt (gồm test batch 4, đủ dữ liệu batch cuối, quyền và lỗi nguồn).
+22 luồng API mock đạt. Test được chạy với cờ ESM như script test của dự án.
+Production FE của bản vừa gộp gọi backend thật: Gợi ý trả 200; Dashboard,
+Báo cáo 105 học viên và PDF/QR đều qua smoke test, không HTTP/JS error.
+Chưa chạy PostgreSQL E2E toàn bộ trong lần gộp này, không coi mock thay thế
+cho kiểm thử hệ thống thật.
+
+Đã xóa `.github/copilot-instructions.md` khỏi Git và dọn marker xung đột cũ
+trong `.gitignore`. Các env, Dockerfile và thay đổi local chưa commit của
+chủ dự án nằm ngoài phạm vi bàn giao. Bằng chứng:
+`D:/lms/learning-fe-checks/2026-12-08/learning-merge/`.
