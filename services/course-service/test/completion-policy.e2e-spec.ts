@@ -185,9 +185,15 @@ describe('Completion policy endpoints', () => {
     });
     const read = await request(app.getHttpServer())
       .get(path)
-      .set('x-mock-user', 'instructorA')
+      .set('x-mock-user', 'adminA')
       .expect(200);
     expect(read.body.data).toEqual(policy);
+    await request(app.getHttpServer())
+      .put(path)
+      .set('x-mock-user', 'adminA')
+      .send({ ...changes, expectedVersion: 8 })
+      .expect(403);
+    expect(revisionRepository.update).toHaveBeenCalledTimes(1);
   });
 
   it('does not expose a published policy to an unenrolled student', async () => {

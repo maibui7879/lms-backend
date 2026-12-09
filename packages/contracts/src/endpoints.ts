@@ -702,13 +702,24 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 204,
   },
   {
+    operationId: 'previewCourseRevisionChanges',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/course-revisions/{id}/changes/preview',
+    access: 'AUTHENTICATED',
+    description:
+      'Preview a revision against its published base as the course owner or an administrator.',
+    response: 'CourseRevisionChangesPreview',
+    success: 200,
+  },
+  {
     operationId: 'getRevisionCompletionPolicy',
     service: 'course',
     method: 'get',
     path: '/api/v1/course-revisions/{id}/completion-policy',
-    access: 'COURSE_OWNER',
+    access: 'AUTHENTICATED',
     description:
-      'Read completion and certificate settings for an owned course revision.',
+      'Read completion and certificate settings for a course revision as its owner or an administrator.',
     response: 'CourseCompletionPolicy',
     success: 200,
   },
@@ -1117,9 +1128,9 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     service: 'quiz',
     method: 'get',
     path: '/api/v1/quizzes/{id}/questions',
-    access: 'COURSE_OWNER',
+    access: 'AUTHENTICATED',
     description:
-      'Liệt kê các câu hỏi ở chế độ authoring của quiz để owner chỉnh sửa nội dung; hỗ trợ phân trang và không dùng dữ liệu delivery dành cho learner.',
+      'Liệt kê câu hỏi và đáp án để chủ khóa soạn bài hoặc quản trị viên xem xét duyệt; hỗ trợ phân trang.',
     query: 'PageQuery',
     response: 'QuestionAuthoringDTO',
     list: true,

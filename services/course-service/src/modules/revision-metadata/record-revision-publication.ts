@@ -56,19 +56,10 @@ function describeAssessments(
   );
 }
 
-/** Call inside the approval transaction, after saving published item versions. */
-export async function recordRevisionPublication(
+export async function compareRevision(
   manager: EntityManager,
   revision: CourseRevision,
-): Promise<void> {
-  if (
-    revision.status !== 'PUBLISHED' ||
-    !revision.publishedAt ||
-    revision.contentVersion === null
-  )
-    throw new ConflictException(
-      'Publication metadata requires a published revision',
-    );
+) {
   const base = await manager.findOneBy(CourseRevision, {
     courseId: revision.courseId,
     contentVersion: revision.baseContentVersion,
@@ -79,9 +70,13 @@ export async function recordRevisionPublication(
     revisionId: base?.id ?? IsNull(),
   };
   const targetWhere = { courseId: revision.courseId, revisionId: revision.id };
-  const note: string[] = [];
+  const policyChanges: string[] = [];
+  const changes: CourseRevisionChange[] = [];
   const oldChapterQuizzes = new Map<string, RequiredAssessment>();
+  const oldChapterTitles = new Map<string, string>();
   const chapterTitles = new Map<string, string>();
+  const oldLessonLocations = new Map<string, string>();
+  const lessonLocations = new Map<string, string>();
   const quizTitles = new Map<string, string>();
   // Compare fields explicitly: clone IDs, timestamps and entity versions are not content changes.
   const groups = [
@@ -130,6 +125,8 @@ export async function recordRevisionPublication(
       { where: targetWhere },
     );
     if (group.type === 'CHAPTER') {
+      for (const chapter of before)
+        oldChapterTitles.set(chapter.id, chapter.title);
       for (const chapter of after) chapterTitles.set(chapter.id, chapter.title);
       for (const chapter of before)
         if ('endSectionQuiz' in chapter && chapter.endSectionQuiz)
@@ -142,19 +139,37 @@ export async function recordRevisionPublication(
         );
       }
     }
+    if (group.type === 'LESSON') {
+      for (const lesson of before) {
+        if ('chapterId' in lesson)
+          oldLessonLocations.set(
+            lesson.id,
+            [oldChapterTitles.get(lesson.chapterId), lesson.title]
+              .filter(Boolean)
+              .join(' › '),
+          );
+      }
+      for (const lesson of after) {
+        if ('chapterId' in lesson)
+          lessonLocations.set(
+            lesson.id,
+            [chapterTitles.get(lesson.chapterId), lesson.title]
+              .filter(Boolean)
+              .join(' › '),
+          );
+      }
+    }
     if (group.type === 'LEARNING_ITEM') {
       for (const item of [...before, ...after])
         if ('quizId' in item && item.quizId)
           quizTitles.set(item.quizId, `“${item.title}”`);
     }
     const label = entityLabels[group.type];
+    const oldById = new Map(before.map((item) => [item.id, item]));
     const consumed = new Set<string>();
-    const changes: CourseRevisionChange[] = [];
     for (const item of after) {
       const sourceId = group.sources[item.id];
-      const source = sourceId
-        ? before.find((row) => row.id === sourceId)
-        : undefined;
+      const source = sourceId ? oldById.get(sourceId) : undefined;
       if (sourceId && !source)
         throw new ConflictException('Revision source snapshot unavailable');
       if (source) consumed.add(source.id);
@@ -172,6 +187,8 @@ export async function recordRevisionPublication(
             return [field, value];
           }),
         );
+      let location = revisionLocation(item, chapterTitles, lessonLocations);
+      let summary: string;
       if (source) {
         const previous = normalize(source, false);
         const current = normalize(item, true);
@@ -180,15 +197,22 @@ export async function recordRevisionPublication(
             JSON.stringify(previous[field]) !== JSON.stringify(current[field]),
         );
         if (!fields.length) continue;
+        if (fields.includes('chapterId') || fields.includes('lessonId')) {
+          const previousLocation = revisionLocation(
+            source,
+            oldChapterTitles,
+            oldLessonLocations,
+          );
+          if (previousLocation && location && previousLocation !== location)
+            location = `${previousLocation} → ${location}`;
+        }
         const title =
           source.title === item.title
             ? `“${item.title}”`
             : `“${source.title}” → “${item.title}”`;
-        note.push(
-          `Cập nhật ${label} ${title} (${fields.map((field) => fieldLabels[field]).join(', ')}).`,
-        );
+        summary = `Cập nhật ${label} ${title} (${fields.map((field) => fieldLabels[field]).join(', ')}).`;
       } else {
-        note.push(`Thêm ${label} “${item.title}”.`);
+        summary = `Thêm ${label} “${item.title}”.`;
       }
       changes.push(
         manager.create(CourseRevisionChange, {
@@ -199,12 +223,17 @@ export async function recordRevisionPublication(
           oldVersion: source?.version ?? null,
           newVersion: item.version,
           isCritical: revision.updateType === 'CRITICAL',
-          summary: `${source ? 'Updated' : 'Added'} ${group.type.toLowerCase()}`,
+          summary: location ? `${location} · ${summary}` : summary,
         }),
       );
     }
     for (const source of before.filter((row) => !consumed.has(row.id))) {
-      note.push(`Xóa ${label} “${source.title}”.`);
+      const location = revisionLocation(
+        source,
+        oldChapterTitles,
+        oldLessonLocations,
+      );
+      const summary = `Xóa ${label} “${source.title}”.`;
       changes.push(
         manager.create(CourseRevisionChange, {
           revisionId: revision.id,
@@ -214,52 +243,46 @@ export async function recordRevisionPublication(
           oldVersion: source.version,
           newVersion: null,
           isCritical: revision.updateType === 'CRITICAL',
-          summary: `Deleted ${group.type.toLowerCase()}`,
+          summary: location ? `${location} · ${summary}` : summary,
         }),
       );
     }
-    if (changes.length) await manager.save(CourseRevisionChange, changes);
-    if (group.type === 'LEARNING_ITEM') {
-      affectedItemIds.push(
-        ...changes
-          .filter((change) => change.changeType !== 'DELETED')
-          .map((change) => change.entityId),
-      );
-    }
   }
-  const [basePolicy, publishedPolicy] = await Promise.all([
+  const [basePolicy, targetPolicy] = await Promise.all([
     manager.findOneBy(CompletionPolicy, {
       courseId: revision.courseId,
       contentVersion: revision.baseContentVersion,
     }),
-    manager.findOneBy(CompletionPolicy, {
-      courseId: revision.courseId,
-      contentVersion: revision.contentVersion,
-    }),
+    revision.status === 'PUBLISHED' && revision.contentVersion !== null
+      ? manager.findOneBy(CompletionPolicy, {
+          courseId: revision.courseId,
+          contentVersion: revision.contentVersion,
+        })
+      : revision.completionPolicy,
   ]);
-  if (publishedPolicy) {
+  if (targetPolicy) {
     if (
-      publishedPolicy.certificateEnabled !==
+      targetPolicy.certificateEnabled !==
       (basePolicy?.certificateEnabled ?? false)
     )
-      note.push(
-        publishedPolicy.certificateEnabled
+      policyChanges.push(
+        targetPolicy.certificateEnabled
           ? 'Bật cấp chứng chỉ khi hoàn thành khóa học.'
           : 'Tắt cấp chứng chỉ cho phiên bản này.',
       );
-    if (publishedPolicy.sequence !== (basePolicy?.sequence ?? 'FREE'))
-      note.push(
-        publishedPolicy.sequence === 'SEQUENTIAL'
+    if (targetPolicy.sequence !== (basePolicy?.sequence ?? 'FREE'))
+      policyChanges.push(
+        targetPolicy.sequence === 'SEQUENTIAL'
           ? 'Đổi thứ tự học sang học tuần tự.'
           : 'Đổi thứ tự học sang học tự do.',
       );
     const oldAssessments = basePolicy?.requiredAssessments ?? [];
     if (
       assessmentKeys(oldAssessments) !==
-      assessmentKeys(publishedPolicy.requiredAssessments)
+      assessmentKeys(targetPolicy.requiredAssessments)
     )
-      note.push(
-        `Quiz bắt buộc của khóa: ${describeAssessments(oldAssessments, quizTitles)} → ${describeAssessments(publishedPolicy.requiredAssessments, quizTitles)}.`,
+      policyChanges.push(
+        `Quiz bắt buộc của khóa: ${describeAssessments(oldAssessments, quizTitles)} → ${describeAssessments(targetPolicy.requiredAssessments, quizTitles)}.`,
       );
     const oldChapterPolicies = new Map(
       basePolicy?.chapterPolicies.map(({ chapterId, requiredAssessments }) => [
@@ -267,7 +290,8 @@ export async function recordRevisionPublication(
         requiredAssessments,
       ]),
     );
-    for (const chapter of publishedPolicy.chapterPolicies) {
+    for (const chapter of targetPolicy.chapterPolicies) {
+      if (!chapterTitles.has(chapter.chapterId)) continue;
       const previousId = revision.sourceChapterIds[chapter.chapterId];
       if (!previousId) continue;
       const defaultQuiz = oldChapterQuizzes.get(previousId);
@@ -279,11 +303,45 @@ export async function recordRevisionPublication(
       if (
         assessmentKeys(previous) !== assessmentKeys(chapter.requiredAssessments)
       )
-        note.push(
+        policyChanges.push(
           `Quiz bắt buộc của chương “${chapterTitles.get(chapter.chapterId)}”: ${describeAssessments(previous, quizTitles)} → ${describeAssessments(chapter.requiredAssessments, quizTitles)}.`,
         );
     }
   }
+  return { changes, policyChanges };
+}
+
+function revisionLocation(
+  item: Chapter | Lesson | LearningItem,
+  chapters: Map<string, string>,
+  lessons: Map<string, string>,
+) {
+  if ('lessonId' in item) return lessons.get(item.lessonId);
+  if ('chapterId' in item) return chapters.get(item.chapterId);
+}
+
+/** Call inside the approval transaction, after saving published item versions. */
+export async function recordRevisionPublication(
+  manager: EntityManager,
+  revision: CourseRevision,
+): Promise<void> {
+  if (
+    revision.status !== 'PUBLISHED' ||
+    !revision.publishedAt ||
+    revision.contentVersion === null
+  )
+    throw new ConflictException(
+      'Publication metadata requires a published revision',
+    );
+  const { changes, policyChanges } = await compareRevision(manager, revision);
+  if (changes.length) await manager.save(CourseRevisionChange, changes);
+  const affectedItemIds = changes
+    .filter(
+      ({ entityType, changeType }) =>
+        entityType === 'LEARNING_ITEM' && changeType !== 'DELETED',
+    )
+    .map(({ entityId }) => entityId);
+  const note = [...changes.map(({ summary }) => summary), ...policyChanges];
   if (
     revision.updateType === 'CRITICAL' &&
     revision.migrationPolicy === 'MIGRATE_AFFECTED_ITEMS' &&

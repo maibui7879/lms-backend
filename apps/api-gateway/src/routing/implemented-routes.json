@@ -789,6 +789,14 @@
   {
     "service": "course",
     "method": "get",
+    "path": "/api/v1/course-revisions/{id}/changes/preview",
+    "access": "AUTHENTICATED",
+    "operationId": "course_RevisionMetadataController_previewChanges",
+    "success": 200
+  },
+  {
+    "service": "course",
+    "method": "get",
     "path": "/api/v1/course-revisions/{id}/completion-policy",
     "access": "AUTHENTICATED",
     "operationId": "course_CompletionPolicyController_getRevisionPolicy",

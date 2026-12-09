@@ -82,6 +82,14 @@ export interface CourseRevisionChangeData {
   summary: string;
   createdAt: string;
 }
+export interface CourseRevisionChangesPreview {
+  revisionVersion: number;
+  changes: Pick<
+    CourseRevisionChangeData,
+    'entityId' | 'entityType' | 'changeType' | 'summary'
+  >[];
+  policyChanges: string[];
+}
 export interface CoursePatchNoticeData {
   id: Uuid;
   courseId: Uuid;

@@ -9,6 +9,7 @@ describe('revision metadata HTTP boundary', () => {
   let app: INestApplication;
   const metadata = {
     changes: jest.fn(),
+    previewChanges: jest.fn(),
     notices: jest.fn(),
     read: jest.fn(),
     context: jest.fn(),
@@ -52,6 +53,21 @@ describe('revision metadata HTTP boundary', () => {
       data: { items: [], page: 1, limit: 20, total: 0 },
       meta: { requestId: 'test-request' },
     });
+  });
+  it('returns an authenticated preview before the revision is published', async () => {
+    const path = `/api/v1/course-revisions/${id}/changes/preview`;
+    await request(app.getHttpServer()).get(path).expect(401);
+    const preview = {
+      revisionVersion: 3,
+      changes: [],
+      policyChanges: ['Bật cấp chứng chỉ.'],
+    };
+    metadata.previewChanges.mockResolvedValue(preview);
+    const response = await request(app.getHttpServer())
+      .get(path)
+      .set('x-mock-user', 'adminA')
+      .expect(200);
+    expect(response.body.data).toEqual(preview);
   });
   it('acknowledges notice reads without a body', async () => {
     const response = await request(app.getHttpServer())

@@ -5674,6 +5674,85 @@
         ],
         "additionalProperties": false
       },
+      "CourseRevisionChangesPreview": {
+        "type": "object",
+        "properties": {
+          "revisionVersion": {
+            "type": "number",
+            "minimum": 0
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entityId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "entityType": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "CHAPTER"
+                    },
+                    {
+                      "type": "string",
+                      "const": "LESSON"
+                    },
+                    {
+                      "type": "string",
+                      "const": "LEARNING_ITEM"
+                    },
+                    {
+                      "type": "string",
+                      "const": "QUIZ"
+                    }
+                  ]
+                },
+                "changeType": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "ADDED"
+                    },
+                    {
+                      "type": "string",
+                      "const": "UPDATED"
+                    },
+                    {
+                      "type": "string",
+                      "const": "DELETED"
+                    }
+                  ]
+                },
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entityId",
+                "entityType",
+                "changeType",
+                "summary"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "policyChanges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "revisionVersion",
+          "changes",
+          "policyChanges"
+        ],
+        "additionalProperties": false
+      },
       "CourseRevisionData": {
         "type": "object",
         "properties": {

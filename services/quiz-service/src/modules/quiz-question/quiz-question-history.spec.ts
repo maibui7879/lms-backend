@@ -147,15 +147,27 @@ describe('Historical Quiz question access (HTTP and service)', () => {
     expect(findQuestions).not.toHaveBeenCalled();
   });
 
-  it.each(['STUDENT', 'ADMIN'] as const)(
-    'does not broaden question authoring access to %s',
-    async (role) => {
-      actor.role = role;
-      await request(app.getHttpServer()).get(url).expect(403);
-      expect(findQuiz).not.toHaveBeenCalled();
-      expect(findQuestions).not.toHaveBeenCalled();
-    },
-  );
+  it('blocks students from reading question answers', async () => {
+    actor.role = 'STUDENT';
+    await request(app.getHttpServer()).get(url).expect(403);
+    expect(findQuiz).not.toHaveBeenCalled();
+    expect(findQuestions).not.toHaveBeenCalled();
+  });
+
+  it('allows admin preview without granting question editing', async () => {
+    actor = { ...actor, id: questionId, role: 'ADMIN' };
+    const response = await request(app.getHttpServer()).get(url).expect(200);
+    expect(response.body.data.items[0].correctChoiceIds).toEqual(
+      body.correctChoiceIds,
+    );
+    expect(preview).toHaveBeenCalledWith(
+      quiz.courseId,
+      expect.anything(),
+      true,
+    );
+    await request(app.getHttpServer()).post(url).send(body).expect(403);
+    expect(transaction).not.toHaveBeenCalled();
+  });
 
   it('returns 403 for an inactive instructor', async () => {
     actor.status = 'INACTIVE';

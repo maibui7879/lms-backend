@@ -45,7 +45,11 @@ export class CompletionPolicyService {
     revisionId: string,
     user: AuthUser,
   ): Promise<CourseCompletionPolicy> {
-    const { course, revision } = await this.findOwnedRevision(revisionId, user);
+    const { course, revision } = await this.findPolicyRevision(
+      revisionId,
+      user,
+      true,
+    );
     if (revision.status === 'PUBLISHED' && revision.contentVersion !== null)
       return this.getForInternal(course.id, revision.contentVersion);
     const { items, chapters, lessons } = await this.loadContent(
@@ -81,7 +85,10 @@ export class CompletionPolicyService {
     dto: UpdateCompletionPolicyRequest,
     user: AuthUser,
   ): Promise<CourseCompletionPolicy> {
-    const { course, revision } = await this.findOwnedRevision(revisionId, user);
+    const { course, revision } = await this.findPolicyRevision(
+      revisionId,
+      user,
+    );
     if (!['DRAFT', 'REJECTED'].includes(revision.status))
       throw new ConflictException({
         code: 'INVALID_COURSE_TRANSITION',
@@ -113,14 +120,22 @@ export class CompletionPolicyService {
     return completionPolicy;
   }
 
-  private async findOwnedRevision(revisionId: string, user: AuthUser) {
-    if (user.role !== 'INSTRUCTOR' || user.status !== 'ACTIVE')
+  private async findPolicyRevision(
+    revisionId: string,
+    user: AuthUser,
+    allowAdmin = false,
+  ) {
+    const adminPreview = allowAdmin && user.role === 'ADMIN';
+    if (
+      user.status !== 'ACTIVE' ||
+      (!adminPreview && user.role !== 'INSTRUCTOR')
+    )
       throw new ForbiddenException('Active instructor account required');
     const revision = await this.revisions.findOneBy({ id: revisionId });
     if (!revision) throw new NotFoundException('Course revision not found');
     const course = await this.courses.findOneBy({ id: revision.courseId });
     if (!course) throw new NotFoundException('Course not found');
-    if (course.instructorId !== user.id)
+    if (!adminPreview && course.instructorId !== user.id)
       throw new ForbiddenException('Course ownership required');
     return { course, revision };
   }

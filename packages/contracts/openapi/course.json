@@ -4138,14 +4138,99 @@
         }
       }
     },
+    "/api/v1/course-revisions/{id}/changes/preview": {
+      "get": {
+        "operationId": "previewCourseRevisionChanges",
+        "tags": [
+          "course"
+        ],
+        "description": "Role sử dụng: AUTHENTICATED. Preview a revision against its published base as the course owner or an administrator.",
+        "x-access-policy": "AUTHENTICATED",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CourseRevisionChangesPreview"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ApiMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ."
+          },
+          "401": {
+            "description": "Chưa đăng nhập hoặc token hết hạn."
+          },
+          "403": {
+            "description": "Không có quyền thực hiện."
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu."
+          },
+          "409": {
+            "description": "Xung đột phiên bản hoặc trạng thái."
+          },
+          "422": {
+            "description": "Không đáp ứng điều kiện nghiệp vụ."
+          },
+          "503": {
+            "description": "Dịch vụ tạm thời không khả dụng."
+          },
+          "504": {
+            "description": "Quá thời gian chờ dịch vụ."
+          }
+        }
+      }
+    },
     "/api/v1/course-revisions/{id}/completion-policy": {
       "get": {
         "operationId": "getRevisionCompletionPolicy",
         "tags": [
           "course"
         ],
-        "description": "Role sử dụng: COURSE_OWNER. Read completion and certificate settings for an owned course revision.",
-        "x-access-policy": "COURSE_OWNER",
+        "description": "Role sử dụng: AUTHENTICATED. Read completion and certificate settings for a course revision as its owner or an administrator.",
+        "x-access-policy": "AUTHENTICATED",
         "security": [
           {
             "bearerAuth": []
@@ -11152,6 +11237,85 @@
           "isCritical",
           "summary",
           "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "CourseRevisionChangesPreview": {
+        "type": "object",
+        "properties": {
+          "revisionVersion": {
+            "type": "number",
+            "minimum": 0
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entityId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "entityType": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "CHAPTER"
+                    },
+                    {
+                      "type": "string",
+                      "const": "LESSON"
+                    },
+                    {
+                      "type": "string",
+                      "const": "LEARNING_ITEM"
+                    },
+                    {
+                      "type": "string",
+                      "const": "QUIZ"
+                    }
+                  ]
+                },
+                "changeType": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "ADDED"
+                    },
+                    {
+                      "type": "string",
+                      "const": "UPDATED"
+                    },
+                    {
+                      "type": "string",
+                      "const": "DELETED"
+                    }
+                  ]
+                },
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entityId",
+                "entityType",
+                "changeType",
+                "summary"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "policyChanges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "revisionVersion",
+          "changes",
+          "policyChanges"
         ],
         "additionalProperties": false
       },

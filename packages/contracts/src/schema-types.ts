@@ -67,6 +67,7 @@ export interface SchemaTypes {
   CourseReviewNotificationEvent: Contracts.CourseReviewNotificationEvent;
   CourseReviewedEvent: Contracts.CourseReviewedEvent;
   CourseRevisionChangeData: Contracts.CourseRevisionChangeData;
+  CourseRevisionChangesPreview: Contracts.CourseRevisionChangesPreview;
   CourseRevisionData: Contracts.CourseRevisionData;
   CourseRevisionStatus: Contracts.CourseRevisionStatus;
   CourseSkillData: Contracts.CourseSkillData;
