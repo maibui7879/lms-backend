@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { canLearn } from '@lms/auth';
 import type {
   AuthUser,
+  EnrollmentSnapshotData,
   PageData,
   PageQuery,
   RecommendationData,
@@ -48,54 +49,24 @@ export class RecommendationsService {
       throw apiError('FORBIDDEN', 'An active learner account is required');
 
     const candidates: RecommendationCandidate[] = [];
-    let now: number | undefined;
+    const enrollments: EnrollmentSnapshotData[] = [];
     for await (const enrollment of this.course.enrollments(context)) {
-      const structure = await this.course.structure(enrollment, context);
-      now ??= await this.database.readTime();
-      const { skills, activeSkills, history } =
-        await this.mastery.recommendationEvidence(enrollment, structure, now);
-      const weak = weakSkills(skills, new Set(activeSkills.keys()));
-      if (!weak.length) continue;
-      const [{ edges }, { lessons, lessonOrders, quizzes }] = await Promise.all(
-        [
-          this.prerequisites.get(enrollment.courseId),
-          this.progress.recommendableContent(enrollment, structure, now),
-        ],
-      );
-      const targets = rankTargets(
-        recommendationTargets(
-          weak,
-          skills,
-          activeSkills,
-          edges,
-          masteryTrends(history, now, weightedScorePercent),
-        ),
-      );
-      candidates.push(
-        ...lessonRecommendations(
-          enrollment.courseId,
-          lessons,
-          targets,
-          lessonOrders,
-        ),
-      );
-      for (const item of quizzes) {
-        const availability = await this.quiz.recommendationContext(
-          item.quizId,
-          {
-            courseId: enrollment.courseId,
-            userId: user.id,
-            assessmentVersion: item.assessmentVersion,
-          },
-          context.requestId,
+      enrollments.push(enrollment);
+    }
+    if (enrollments.length) {
+      const now = await this.database.readTime();
+      // Course snapshots and evidence are independent across enrollments.
+      // Bound work to four courses so the request does not serialize every
+      // database round trip or exhaust the provider/database connection pools.
+      for (let offset = 0; offset < enrollments.length; offset += 4) {
+        const batch = await Promise.all(
+          enrollments
+            .slice(offset, offset + 4)
+            .map((enrollment) =>
+              this.courseRecommendations(enrollment, context, now),
+            ),
         );
-        const recommendation = quizRecommendation(
-          item,
-          availability,
-          targets,
-          lessonOrders,
-        );
-        if (recommendation) candidates.push(recommendation);
+        candidates.push(...batch.flat());
       }
     }
     const recommendations = rankRecommendations(candidates);
@@ -106,5 +77,58 @@ export class RecommendationsService {
       total: recommendations.length,
       items: recommendations.slice(offset, offset + limit),
     };
+  }
+
+  private async courseRecommendations(
+    enrollment: EnrollmentSnapshotData,
+    context: CourseRequestContext,
+    now: number,
+  ): Promise<RecommendationCandidate[]> {
+    const candidates: RecommendationCandidate[] = [];
+    const structure = await this.course.structure(enrollment, context);
+    const { skills, activeSkills, history } =
+      await this.mastery.recommendationEvidence(enrollment, structure, now);
+    const weak = weakSkills(skills, new Set(activeSkills.keys()));
+    if (!weak.length) return candidates;
+    const [{ edges }, { lessons, lessonOrders, quizzes }] = await Promise.all([
+      this.prerequisites.get(enrollment.courseId),
+      this.progress.recommendableContent(enrollment, structure, now),
+    ]);
+    const targets = rankTargets(
+      recommendationTargets(
+        weak,
+        skills,
+        activeSkills,
+        edges,
+        masteryTrends(history, now, weightedScorePercent),
+      ),
+    );
+    candidates.push(
+      ...lessonRecommendations(
+        enrollment.courseId,
+        lessons,
+        targets,
+        lessonOrders,
+      ),
+    );
+    for (const item of quizzes) {
+      const availability = await this.quiz.recommendationContext(
+        item.quizId,
+        {
+          courseId: enrollment.courseId,
+          userId: enrollment.userId,
+          assessmentVersion: item.assessmentVersion,
+        },
+        context.requestId,
+      );
+      const recommendation = quizRecommendation(
+        item,
+        availability,
+        targets,
+        lessonOrders,
+      );
+      if (recommendation) candidates.push(recommendation);
+    }
+    return candidates;
   }
 }
