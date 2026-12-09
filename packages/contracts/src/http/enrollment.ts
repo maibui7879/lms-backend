@@ -28,6 +28,15 @@ export interface EnrollmentSnapshotData extends EnrollmentData {
   contentVersion: number;
 }
 
+export interface EnrollmentRestartData {
+  enrollmentId: Uuid;
+  contentVersion: number;
+}
+
+export interface EnrollmentRestartAvailability {
+  latest: EnrollmentRestartData | null;
+}
+
 export interface EnrollmentCheckQuery {
   userId: Uuid;
   courseId: Uuid;

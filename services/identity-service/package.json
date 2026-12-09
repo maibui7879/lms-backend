@@ -21,7 +21,8 @@
     "test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
     "migration:generate": "ts-node -P tsconfig.json ../../node_modules/typeorm/cli.js migration:generate -d src/database/data-source.ts",
     "migration:run": "ts-node -P tsconfig.json ../../node_modules/typeorm/cli.js migration:run -d src/database/data-source.ts",
-    "seed:admin": "ts-node -P tsconfig.json src/database/seeds/admin.seed.ts"
+    "seed:admin": "ts-node -P tsconfig.json src/database/seeds/admin.seed.ts",
+    "seed:demo": "ts-node -P tsconfig.json src/database/seeds/demo.seed.ts"
   },
   "dependencies": {
     "@lms/contracts": "0.1.0",

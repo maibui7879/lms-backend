@@ -102,6 +102,8 @@ export interface SchemaTypes {
   EnrollmentCreatedPayload: Contracts.EnrollmentCreatedPayload;
   EnrollmentCreatedV2Event: Contracts.EnrollmentCreatedV2Event;
   EnrollmentData: Contracts.EnrollmentData;
+  EnrollmentRestartAvailability: Contracts.EnrollmentRestartAvailability;
+  EnrollmentRestartData: Contracts.EnrollmentRestartData;
   EnrollmentSnapshotData: Contracts.EnrollmentSnapshotData;
   EnrollmentStatus: Contracts.EnrollmentStatus;
   GradedAssessmentSummary: Contracts.GradedAssessmentSummary;

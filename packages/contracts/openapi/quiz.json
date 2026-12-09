@@ -5401,6 +5401,22 @@
       "CourseProgressData": {
         "type": "object",
         "properties": {
+          "certificateEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          },
+          "enrolledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "userId": {
             "type": "string",
             "format": "uuid"
@@ -5513,6 +5529,22 @@
       "CourseProgressSummary": {
         "type": "object",
         "properties": {
+          "certificateEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          },
+          "enrolledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "courseId": {
             "type": "string",
             "format": "uuid"
@@ -8014,6 +8046,43 @@
         ],
         "additionalProperties": false
       },
+      "EnrollmentRestartAvailability": {
+        "type": "object",
+        "properties": {
+          "latest": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EnrollmentRestartData"
+              }
+            ]
+          }
+        },
+        "required": [
+          "latest"
+        ],
+        "additionalProperties": false
+      },
+      "EnrollmentRestartData": {
+        "type": "object",
+        "properties": {
+          "enrollmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contentVersion": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "enrollmentId",
+          "contentVersion"
+        ],
+        "additionalProperties": false
+      },
       "EnrollmentSnapshotData": {
         "type": "object",
         "properties": {
@@ -8873,6 +8942,22 @@
                 "additionalProperties": false
               }
             ]
+          },
+          "certificateEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          },
+          "enrolledAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "userId": {
             "type": "string",

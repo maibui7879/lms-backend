@@ -15,7 +15,7 @@ import { CourseAuthGuard } from '../../common/course-auth.guard';
 import type {
   ApiResponse,
   AuthUser,
-  EnrollmentCheckData,
+  EnrollmentRestartAvailability,
   EnrollmentSnapshotData,
   EnrolledCourseData,
   PageData,
@@ -53,6 +53,42 @@ export class EnrollmentsController {
     return {
       data: await this.enrollments.listMine(user, query),
       meta: { requestId: String(request.headers['x-request-id']) },
+    };
+  }
+
+  @Get('courses/:id/enrollments/restart')
+  @UseGuards(CourseAuthGuard)
+  async restartAvailability(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ): Promise<ApiResponse<EnrollmentRestartAvailability>> {
+    return {
+      data: await this.enrollments.restartAvailability(
+        validateCourseId(id),
+        user,
+      ),
+      meta: { requestId: String(request.headers['x-request-id']) },
+    };
+  }
+
+  @Post('courses/:id/enrollments/:enrollmentId/restart')
+  @UseGuards(CourseAuthGuard)
+  async restart(
+    @Param('id') id: string,
+    @Param('enrollmentId') enrollmentId: string,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ): Promise<ApiResponse<EnrollmentSnapshotData>> {
+    const requestId = String(request.headers['x-request-id']);
+    return {
+      data: await this.enrollments.restart(
+        validateCourseId(id),
+        validateCourseId(enrollmentId),
+        user,
+        requestId,
+      ),
+      meta: { requestId },
     };
   }
 

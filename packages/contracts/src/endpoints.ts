@@ -858,6 +858,27 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 201,
   },
   {
+    operationId: 'getEnrollmentRestartAvailability',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/courses/{id}/enrollments/restart',
+    access: 'LEARNER',
+    description: 'Check whether a newer published course patch is available.',
+    response: 'EnrollmentRestartAvailability',
+    success: 200,
+  },
+  {
+    operationId: 'restartEnrollment',
+    service: 'course',
+    method: 'post',
+    path: '/api/v1/courses/{id}/enrollments/{enrollmentId}/restart',
+    access: 'LEARNER',
+    description:
+      'Replace the current enrollment with a new enrollment pinned to the latest published content after a patch.',
+    response: 'EnrollmentSnapshotData',
+    success: 201,
+  },
+  {
     operationId: 'listMyEnrollments',
     service: 'course',
     method: 'get',

@@ -310,6 +310,36 @@ export class CoursesService {
     };
   }
 
+  async enrollmentStatistics(query: PageQuery, user: AuthUser) {
+    if (user.role !== 'ADMIN' || user.status !== 'ACTIVE')
+      throw new ForbiddenException('Administrator access required');
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const statuses = ['ACTIVE', 'COMPLETED'] as const;
+    const [items, total, totalEnrollments] = await Promise.all([
+      this.repository
+        .createQueryBuilder('course')
+        .leftJoin(
+          Enrollment,
+          'enrollment',
+          'enrollment.courseId = course.id AND enrollment.status IN (:...statuses)',
+          { statuses },
+        )
+        .select('course.id', 'id')
+        .addSelect('course.title', 'title')
+        .addSelect('COUNT(enrollment.id)::int', 'enrollments')
+        .groupBy('course.id')
+        .orderBy('course.title', 'ASC')
+        .addOrderBy('course.id', 'ASC')
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .getRawMany<{ id: string; title: string; enrollments: number }>(),
+      this.repository.count(),
+      this.enrollments.countBy({ status: In([...statuses]) }),
+    ]);
+    return { items, page, limit, total, totalEnrollments };
+  }
+
   async getInstructorCourse(id: string, user: AuthUser): Promise<CourseData> {
     this.requireInstructor(user);
     const course = await this.repository.findOneBy({ id });
