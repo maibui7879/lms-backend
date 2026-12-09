@@ -682,6 +682,26 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 200,
   },
   {
+    operationId: 'checkCourseReviewReadiness',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/courses/{id}/review-readiness',
+    access: 'COURSE_OWNER',
+    description:
+      'Check that an owned course has chapters, lessons, end-of-chapter quizzes, and a saved completion policy.',
+    success: 204,
+  },
+  {
+    operationId: 'checkRevisionReviewReadiness',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/course-revisions/{id}/review-readiness',
+    access: 'COURSE_OWNER',
+    description:
+      'Check the required content and completion policy of an owned course revision before submission.',
+    success: 204,
+  },
+  {
     operationId: 'getRevisionCompletionPolicy',
     service: 'course',
     method: 'get',

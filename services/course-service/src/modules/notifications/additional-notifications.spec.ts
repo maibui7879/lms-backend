@@ -4,6 +4,7 @@ import { getMockUser } from '@lms/auth';
 import { CourseRevisionsService } from '../course-revisions/course-revisions.service';
 import { DiscussionsService } from '../discussions/discussions.service';
 import { Course } from '../courses/entities/course.entity';
+import { Chapter } from '../chapters/entities/chapter.entity';
 import { Discussion } from '../discussions/discussion.entity';
 import { EnrollmentOutboxEvent } from '../outbox/enrollment-outbox.entity';
 
@@ -32,8 +33,14 @@ describe('Additional transactional notification producers', () => {
       status: 'DRAFT',
       version: 1,
       createdAt: new Date(),
+      completionPolicy: { courseId: id, contentVersion: 1 },
     };
     manager = {
+      find: jest.fn(async (entity) =>
+        entity === Chapter
+          ? [{ id, title: 'Chapter', endSectionQuiz: { quizId: id } }]
+          : [{ chapterId: id }],
+      ),
       update: jest.fn().mockResolvedValue({ affected: 1 }),
       findOneBy: jest.fn(async (entity) =>
         entity === Course ? course : { contentVersion: 1 },

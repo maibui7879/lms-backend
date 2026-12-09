@@ -66,6 +66,20 @@ describe('Course creation to enrollment workflow', () => {
   };
   const revisionRepository = {};
   const transactionManager = {
+    find: async (entity: unknown) =>
+      entity === Chapter
+        ? [
+            {
+              id: courseId,
+              title: 'Workflow chapter',
+              endSectionQuiz: { quizId: reviewId },
+            },
+          ]
+        : [{ chapterId: courseId }],
+    findOneBy: async () => ({
+      courseId,
+      contentVersion: state.course.contentVersion,
+    }),
     update: jest.fn(),
     create: jest.fn((_entity: unknown, value: unknown) => value),
     save: jest.fn(async (entity: unknown, value: Record<string, unknown>) =>
