@@ -480,6 +480,8 @@ describe('Learning progress (e2e)', () => {
     const zero = await getProgress().expect(200);
     expect(parseContract('CourseProgressData', zero.body.data)).toEqual({
       ...initial,
+      certificateEnabled: original.completionPolicy.certificateEnabled,
+      enrolledAt: enrollment.enrolledAt,
       updatedAt: new Date(initial.updatedAt).toISOString(),
     });
     const [first, retry] = await Promise.all([
