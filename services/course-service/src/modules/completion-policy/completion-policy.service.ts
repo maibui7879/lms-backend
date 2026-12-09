@@ -41,6 +41,90 @@ export class CompletionPolicyService {
     return this.getForCourse(course);
   }
 
+  async getRevisionPolicy(
+    revisionId: string,
+    user: AuthUser,
+  ): Promise<CourseCompletionPolicy> {
+    const { course, revision } = await this.findOwnedRevision(revisionId, user);
+    if (revision.status === 'PUBLISHED' && revision.contentVersion !== null)
+      return this.getForInternal(course.id, revision.contentVersion);
+    const { items, chapters, lessons } = await this.loadContent(
+      course.id,
+      revision.id,
+    );
+    const defaults = this.toContract(
+      course,
+      this.defaultPolicy(
+        { ...course, contentVersion: revision.baseContentVersion },
+        items,
+        chapters,
+        lessons,
+      ),
+    );
+    const stored = revision.completionPolicy;
+    if (!stored) return defaults;
+    return {
+      ...stored,
+      requiredItemIds: defaults.requiredItemIds,
+      chapterPolicies: defaults.chapterPolicies.map((chapter) => ({
+        ...chapter,
+        requiredAssessments:
+          stored.chapterPolicies.find(
+            ({ chapterId }) => chapterId === chapter.chapterId,
+          )?.requiredAssessments ?? chapter.requiredAssessments,
+      })),
+    };
+  }
+
+  async updateRevisionPolicy(
+    revisionId: string,
+    dto: UpdateCompletionPolicyRequest,
+    user: AuthUser,
+  ): Promise<CourseCompletionPolicy> {
+    const { course, revision } = await this.findOwnedRevision(revisionId, user);
+    if (!['DRAFT', 'REJECTED'].includes(revision.status))
+      throw new ConflictException({
+        code: 'INVALID_COURSE_TRANSITION',
+        message: 'Only draft or rejected revisions can be edited',
+        details: {},
+      });
+    if (revision.version !== dto.expectedVersion)
+      throw this.versionConflict(dto.expectedVersion, revision.version);
+
+    const content = await this.loadContent(course.id, revision.id);
+    const completionPolicy = this.buildPolicy(
+      course.id,
+      revision.baseContentVersion,
+      dto,
+      content,
+    );
+    const result = await this.revisions.update(
+      {
+        id: revision.id,
+        version: dto.expectedVersion,
+        status: revision.status,
+      },
+      { completionPolicy, version: dto.expectedVersion + 1 },
+    );
+    if (!result.affected) {
+      const latest = await this.revisions.findOneByOrFail({ id: revision.id });
+      throw this.versionConflict(dto.expectedVersion, latest.version);
+    }
+    return completionPolicy;
+  }
+
+  private async findOwnedRevision(revisionId: string, user: AuthUser) {
+    if (user.role !== 'INSTRUCTOR' || user.status !== 'ACTIVE')
+      throw new ForbiddenException('Active instructor account required');
+    const revision = await this.revisions.findOneBy({ id: revisionId });
+    if (!revision) throw new NotFoundException('Course revision not found');
+    const course = await this.courses.findOneBy({ id: revision.courseId });
+    if (!course) throw new NotFoundException('Course not found');
+    if (course.instructorId !== user.id)
+      throw new ForbiddenException('Course ownership required');
+    return { course, revision };
+  }
+
   async getForInternal(
     courseId: string,
     contentVersion: number,
@@ -116,32 +200,11 @@ export class CompletionPolicyService {
     const course = await this.assertEditableCourse(courseId, user);
     if (course.version !== dto.expectedVersion)
       throw this.versionConflict(dto.expectedVersion, course.version);
-    const content = await this.loadContent(courseId);
-    const requiredItemIds = content.items
-      .filter((item) => item.required)
-      .map((item) => item.id);
-    this.validateAssessments(
-      dto.requiredAssessments,
-      content.items,
-      content.chapters,
-    );
-    const chapterPolicies = this.buildChapterPolicies(
-      dto.chapterPolicies,
-      content.chapters,
-      content.lessons,
-      content.items,
-    );
     const nextContentVersion = course.contentVersion + 1;
-    const policy = this.policies.create({
-      courseId,
-      contentVersion: nextContentVersion,
-      requiredItemIds,
-      requiredAssessments: dto.requiredAssessments,
-      chapterPolicies,
-      sequence: dto.sequence,
-      assessmentRule: 'ANY_PASSED_ATTEMPT_SAME_VERSION',
-      certificateEnabled: dto.certificateEnabled,
-    });
+    const content = await this.loadContent(courseId);
+    const policy = this.policies.create(
+      this.buildPolicy(courseId, nextContentVersion, dto, content),
+    );
     const saved = await this.policies.manager.transaction(async (manager) => {
       const result = await manager.update(
         Course,
@@ -162,6 +225,36 @@ export class CompletionPolicyService {
       { ...course, contentVersion: nextContentVersion },
       saved,
     );
+  }
+
+  private buildPolicy(
+    courseId: string,
+    contentVersion: number,
+    dto: UpdateCompletionPolicyRequest,
+    {
+      chapters,
+      lessons,
+      items,
+    }: { chapters: Chapter[]; lessons: Lesson[]; items: LearningItem[] },
+  ): CourseCompletionPolicy {
+    this.validateAssessments(dto.requiredAssessments, items, chapters);
+    return {
+      courseId,
+      contentVersion,
+      requiredItemIds: items
+        .filter((item) => item.required)
+        .map((item) => item.id),
+      requiredAssessments: dto.requiredAssessments,
+      chapterPolicies: this.buildChapterPolicies(
+        dto.chapterPolicies,
+        chapters,
+        lessons,
+        items,
+      ),
+      sequence: dto.sequence,
+      assessmentRule: 'ANY_PASSED_ATTEMPT_SAME_VERSION',
+      certificateEnabled: dto.certificateEnabled,
+    };
   }
 
   private validateAssessments(

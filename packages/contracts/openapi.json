@@ -5792,6 +5792,184 @@
         }
       }
     },
+    "/api/v1/course-revisions/{id}/completion-policy": {
+      "get": {
+        "operationId": "getRevisionCompletionPolicy",
+        "tags": [
+          "course"
+        ],
+        "description": "Role sử dụng: COURSE_OWNER. Read completion and certificate settings for an owned course revision.",
+        "x-access-policy": "COURSE_OWNER",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CourseCompletionPolicy"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ApiMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ."
+          },
+          "401": {
+            "description": "Chưa đăng nhập hoặc token hết hạn."
+          },
+          "403": {
+            "description": "Không có quyền thực hiện."
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu."
+          },
+          "409": {
+            "description": "Xung đột phiên bản hoặc trạng thái."
+          },
+          "422": {
+            "description": "Không đáp ứng điều kiện nghiệp vụ."
+          },
+          "503": {
+            "description": "Dịch vụ tạm thời không khả dụng."
+          },
+          "504": {
+            "description": "Quá thời gian chờ dịch vụ."
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateRevisionCompletionPolicy",
+        "tags": [
+          "course"
+        ],
+        "description": "Role sử dụng: COURSE_OWNER. Update completion and certificate settings on an owned draft or rejected revision using its expected version.",
+        "x-access-policy": "COURSE_OWNER",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CourseCompletionPolicy"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ApiMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ."
+          },
+          "401": {
+            "description": "Chưa đăng nhập hoặc token hết hạn."
+          },
+          "403": {
+            "description": "Không có quyền thực hiện."
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu."
+          },
+          "409": {
+            "description": "Xung đột phiên bản hoặc trạng thái."
+          },
+          "422": {
+            "description": "Không đáp ứng điều kiện nghiệp vụ."
+          },
+          "503": {
+            "description": "Dịch vụ tạm thời không khả dụng."
+          },
+          "504": {
+            "description": "Quá thời gian chờ dịch vụ."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCompletionPolicyRequest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/courses/{id}/completion-policy": {
       "get": {
         "operationId": "getCompletionPolicy",

@@ -789,6 +789,23 @@
   {
     "service": "course",
     "method": "get",
+    "path": "/api/v1/course-revisions/{id}/completion-policy",
+    "access": "AUTHENTICATED",
+    "operationId": "course_CompletionPolicyController_getRevisionPolicy",
+    "success": 200
+  },
+  {
+    "service": "course",
+    "method": "put",
+    "path": "/api/v1/course-revisions/{id}/completion-policy",
+    "access": "AUTHENTICATED",
+    "operationId": "course_CompletionPolicyController_updateRevisionPolicy",
+    "success": 200,
+    "bodySchema": {}
+  },
+  {
+    "service": "course",
+    "method": "get",
     "path": "/api/v1/course-revisions/{id}/outline",
     "access": "AUTHENTICATED",
     "operationId": "course_CourseRevisionsController_getRevisionOutline",

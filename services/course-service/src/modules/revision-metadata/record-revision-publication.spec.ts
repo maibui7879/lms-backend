@@ -4,6 +4,7 @@ import { CourseRevision } from '../course-revisions/entities/course-revision.ent
 import { LearningItem } from '../learning-items/entities/learning-item.entity';
 import { CoursePatchNotice, CourseRevisionChange } from './entities';
 import { CourseMigrationDispatch } from '../outbox/course-migration-dispatch';
+import { CompletionPolicy } from '../completion-policy/entities/completion-policy.entity';
 
 it('records only changed content, additions and deletions, and one critical notice', async () => {
   const revision = Object.assign(new CourseRevision(), {
@@ -32,7 +33,23 @@ it('records only changed content, additions and deletions, and one critical noti
   ];
   const manager = {
     insert: jest.fn().mockResolvedValue({}),
-    findOneBy: jest.fn().mockResolvedValue(null),
+    findOneBy: jest.fn(
+      async (entity: unknown, where: { contentVersion: number }) =>
+        entity === CompletionPolicy && where.contentVersion === 2
+          ? {
+              certificateEnabled: true,
+              sequence: 'SEQUENTIAL',
+              requiredAssessments: [
+                {
+                  quizId: 'quiz',
+                  assessmentVersion: 1,
+                  passingScorePercent: 50,
+                },
+              ],
+              chapterPolicies: [],
+            }
+          : null,
+    ),
     find: jest.fn(
       async (entity: unknown, options: { where: { revisionId: unknown } }) =>
         entity === LearningItem
@@ -77,5 +94,14 @@ it('records only changed content, additions and deletions, and one critical noti
     severity: 'CRITICAL',
     requiresAction: true,
     revisionId: 'revision',
+    title: 'Cập nhật khóa học v2',
+    message: [
+      '• Cập nhật mục học “Before” → “After” (tên).',
+      '• Thêm mục học “New”.',
+      '• Xóa mục học “Removed”.',
+      '• Bật cấp chứng chỉ khi hoàn thành khóa học.',
+      '• Đổi thứ tự học sang học tuần tự.',
+      '• Quiz bắt buộc của khóa: không có → Quiz (v1, đạt từ 50%).',
+    ].join('\n'),
   });
 });

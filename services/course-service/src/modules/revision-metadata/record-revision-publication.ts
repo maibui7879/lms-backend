@@ -1,13 +1,60 @@
 import { ConflictException } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import type { EntityManager } from 'typeorm';
-import type { RevisionEntityType } from '@lms/contracts';
+import type { RequiredAssessment } from '@lms/contracts';
 import { CourseRevision } from '../course-revisions/entities/course-revision.entity';
 import { Chapter } from '../chapters/entities/chapter.entity';
 import { Lesson } from '../lessons/entities/lesson.entity';
 import { LearningItem } from '../learning-items/entities/learning-item.entity';
 import { CoursePatchNotice, CourseRevisionChange } from './entities';
 import { CourseMigrationDispatch } from '../outbox/course-migration-dispatch';
+import { CompletionPolicy } from '../completion-policy/entities/completion-policy.entity';
+
+const entityLabels = {
+  CHAPTER: 'chương',
+  LESSON: 'bài học',
+  LEARNING_ITEM: 'mục học',
+} as const;
+
+const fieldLabels: Record<string, string> = {
+  title: 'tên',
+  order: 'thứ tự',
+  endSectionQuiz: 'quiz cuối chương',
+  chapterId: 'chương chứa bài',
+  type: 'loại nội dung',
+  videoUrl: 'video',
+  durationSeconds: 'thời lượng video',
+  body: 'nội dung',
+  bodyFormat: 'định dạng nội dung',
+  attachments: 'tệp đính kèm',
+  quizId: 'quiz liên kết',
+  assessmentVersion: 'phiên bản quiz',
+  required: 'trạng thái bắt buộc',
+  lessonId: 'bài chứa mục học',
+};
+
+function assessmentKeys(assessments: RequiredAssessment[]) {
+  return assessments
+    .map(({ quizId, assessmentVersion, passingScorePercent }) =>
+      JSON.stringify([quizId, assessmentVersion, passingScorePercent]),
+    )
+    .sort()
+    .join('\n');
+}
+
+function describeAssessments(
+  assessments: RequiredAssessment[],
+  titles: Map<string, string>,
+): string {
+  return (
+    assessments
+      .map(
+        ({ quizId, assessmentVersion, passingScorePercent }) =>
+          `${titles.get(quizId) ?? 'Quiz'} (v${assessmentVersion}, đạt từ ${passingScorePercent}%)`,
+      )
+      .join('; ') || 'không có'
+  );
+}
 
 /** Call inside the approval transaction, after saving published item versions. */
 export async function recordRevisionPublication(
@@ -32,23 +79,27 @@ export async function recordRevisionPublication(
     revisionId: base?.id ?? IsNull(),
   };
   const targetWhere = { courseId: revision.courseId, revisionId: revision.id };
+  const note: string[] = [];
+  const oldChapterQuizzes = new Map<string, RequiredAssessment>();
+  const chapterTitles = new Map<string, string>();
+  const quizTitles = new Map<string, string>();
   // Compare fields explicitly: clone IDs, timestamps and entity versions are not content changes.
   const groups = [
     {
       entity: Chapter,
-      type: 'CHAPTER' as RevisionEntityType,
+      type: 'CHAPTER' as const,
       sources: revision.sourceChapterIds,
       fields: ['title', 'order', 'endSectionQuiz'],
     },
     {
       entity: Lesson,
-      type: 'LESSON' as RevisionEntityType,
+      type: 'LESSON' as const,
       sources: revision.sourceLessonIds,
       fields: ['title', 'order', 'chapterId'],
     },
     {
       entity: LearningItem,
-      type: 'LEARNING_ITEM' as RevisionEntityType,
+      type: 'LEARNING_ITEM' as const,
       sources: revision.sourceItemIds,
       fields: [
         'title',
@@ -70,8 +121,33 @@ export async function recordRevisionPublication(
   for (const group of groups) {
     if (!group.sources)
       throw new ConflictException('Revision source mapping unavailable');
-    const before = await manager.find(group.entity, { where: baseWhere });
-    const after = await manager.find(group.entity, { where: targetWhere });
+    const before = await manager.find<Chapter | Lesson | LearningItem>(
+      group.entity,
+      { where: baseWhere },
+    );
+    const after = await manager.find<Chapter | Lesson | LearningItem>(
+      group.entity,
+      { where: targetWhere },
+    );
+    if (group.type === 'CHAPTER') {
+      for (const chapter of after) chapterTitles.set(chapter.id, chapter.title);
+      for (const chapter of before)
+        if ('endSectionQuiz' in chapter && chapter.endSectionQuiz)
+          oldChapterQuizzes.set(chapter.id, chapter.endSectionQuiz);
+      for (const chapter of [...before, ...after]) {
+        if (!('endSectionQuiz' in chapter) || !chapter.endSectionQuiz) continue;
+        quizTitles.set(
+          chapter.endSectionQuiz.quizId,
+          `Quiz cuối chương “${chapter.title}”`,
+        );
+      }
+    }
+    if (group.type === 'LEARNING_ITEM') {
+      for (const item of [...before, ...after])
+        if ('quizId' in item && item.quizId)
+          quizTitles.set(item.quizId, `“${item.title}”`);
+    }
+    const label = entityLabels[group.type];
     const consumed = new Set<string>();
     const changes: CourseRevisionChange[] = [];
     for (const item of after) {
@@ -96,12 +172,24 @@ export async function recordRevisionPublication(
             return [field, value];
           }),
         );
-      if (
-        source &&
-        JSON.stringify(normalize(source, false)) ===
-          JSON.stringify(normalize(item, true))
-      )
-        continue;
+      if (source) {
+        const previous = normalize(source, false);
+        const current = normalize(item, true);
+        const fields = group.fields.filter(
+          (field) =>
+            JSON.stringify(previous[field]) !== JSON.stringify(current[field]),
+        );
+        if (!fields.length) continue;
+        const title =
+          source.title === item.title
+            ? `“${item.title}”`
+            : `“${source.title}” → “${item.title}”`;
+        note.push(
+          `Cập nhật ${label} ${title} (${fields.map((field) => fieldLabels[field]).join(', ')}).`,
+        );
+      } else {
+        note.push(`Thêm ${label} “${item.title}”.`);
+      }
       changes.push(
         manager.create(CourseRevisionChange, {
           revisionId: revision.id,
@@ -116,6 +204,7 @@ export async function recordRevisionPublication(
       );
     }
     for (const source of before.filter((row) => !consumed.has(row.id))) {
+      note.push(`Xóa ${label} “${source.title}”.`);
       changes.push(
         manager.create(CourseRevisionChange, {
           revisionId: revision.id,
@@ -136,6 +225,63 @@ export async function recordRevisionPublication(
           .filter((change) => change.changeType !== 'DELETED')
           .map((change) => change.entityId),
       );
+    }
+  }
+  const [basePolicy, publishedPolicy] = await Promise.all([
+    manager.findOneBy(CompletionPolicy, {
+      courseId: revision.courseId,
+      contentVersion: revision.baseContentVersion,
+    }),
+    manager.findOneBy(CompletionPolicy, {
+      courseId: revision.courseId,
+      contentVersion: revision.contentVersion,
+    }),
+  ]);
+  if (publishedPolicy) {
+    if (
+      publishedPolicy.certificateEnabled !==
+      (basePolicy?.certificateEnabled ?? false)
+    )
+      note.push(
+        publishedPolicy.certificateEnabled
+          ? 'Bật cấp chứng chỉ khi hoàn thành khóa học.'
+          : 'Tắt cấp chứng chỉ cho phiên bản này.',
+      );
+    if (publishedPolicy.sequence !== (basePolicy?.sequence ?? 'FREE'))
+      note.push(
+        publishedPolicy.sequence === 'SEQUENTIAL'
+          ? 'Đổi thứ tự học sang học tuần tự.'
+          : 'Đổi thứ tự học sang học tự do.',
+      );
+    const oldAssessments = basePolicy?.requiredAssessments ?? [];
+    if (
+      assessmentKeys(oldAssessments) !==
+      assessmentKeys(publishedPolicy.requiredAssessments)
+    )
+      note.push(
+        `Quiz bắt buộc của khóa: ${describeAssessments(oldAssessments, quizTitles)} → ${describeAssessments(publishedPolicy.requiredAssessments, quizTitles)}.`,
+      );
+    const oldChapterPolicies = new Map(
+      basePolicy?.chapterPolicies.map(({ chapterId, requiredAssessments }) => [
+        chapterId,
+        requiredAssessments,
+      ]),
+    );
+    for (const chapter of publishedPolicy.chapterPolicies) {
+      const previousId = revision.sourceChapterIds[chapter.chapterId];
+      if (!previousId) continue;
+      const defaultQuiz = oldChapterQuizzes.get(previousId);
+      const previous = basePolicy
+        ? (oldChapterPolicies.get(previousId) ?? [])
+        : defaultQuiz
+          ? [defaultQuiz]
+          : [];
+      if (
+        assessmentKeys(previous) !== assessmentKeys(chapter.requiredAssessments)
+      )
+        note.push(
+          `Quiz bắt buộc của chương “${chapterTitles.get(chapter.chapterId)}”: ${describeAssessments(previous, quizTitles)} → ${describeAssessments(chapter.requiredAssessments, quizTitles)}.`,
+        );
     }
   }
   if (
@@ -161,8 +307,10 @@ export async function recordRevisionPublication(
       courseId: revision.courseId,
       revisionId: revision.id,
       severity: revision.updateType === 'CRITICAL' ? 'CRITICAL' : 'INFO',
-      title: 'Course content updated',
-      message: `Course content version ${revision.contentVersion} has been published.`,
+      title: `Cập nhật khóa học v${revision.contentVersion}`,
+      message: note.length
+        ? note.map((change) => `• ${change}`).join('\n')
+        : 'Phiên bản này giữ nguyên nội dung và điều kiện hoàn thành.',
       requiresAction: revision.migrationPolicy === 'MIGRATE_AFFECTED_ITEMS',
       publishedAt: revision.publishedAt,
     }),

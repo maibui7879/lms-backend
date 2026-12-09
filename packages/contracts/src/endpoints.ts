@@ -682,6 +682,29 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 200,
   },
   {
+    operationId: 'getRevisionCompletionPolicy',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/course-revisions/{id}/completion-policy',
+    access: 'COURSE_OWNER',
+    description:
+      'Read completion and certificate settings for an owned course revision.',
+    response: 'CourseCompletionPolicy',
+    success: 200,
+  },
+  {
+    operationId: 'updateRevisionCompletionPolicy',
+    service: 'course',
+    method: 'put',
+    path: '/api/v1/course-revisions/{id}/completion-policy',
+    access: 'COURSE_OWNER',
+    description:
+      'Update completion and certificate settings on an owned draft or rejected revision using its expected version.',
+    request: 'UpdateCompletionPolicyRequest',
+    response: 'CourseCompletionPolicy',
+    success: 200,
+  },
+  {
     operationId: 'getCompletionPolicy',
     service: 'course',
     method: 'get',

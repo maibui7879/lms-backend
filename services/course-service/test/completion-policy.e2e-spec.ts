@@ -21,9 +21,14 @@ describe('Completion policy endpoints', () => {
   const chapterId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const lessonId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   const itemId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const revisionId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
   const owner = getMockUser('instructorA');
   const courseRepository = { findOneBy: jest.fn(), update: jest.fn() };
-  const revisionRepository = { findOneBy: jest.fn() };
+  const revisionRepository = {
+    findOneBy: jest.fn(),
+    findOneByOrFail: jest.fn(),
+    update: jest.fn(),
+  };
   const policyRepository = {
     manager: {
       findOneBy: jest.fn().mockResolvedValue(null),
@@ -110,6 +115,80 @@ describe('Completion policy endpoints', () => {
   });
 
   afterAll(async () => app?.close());
+
+  it('updates the policy and certificate toggle only in the draft revision', async () => {
+    const draft = {
+      id: revisionId,
+      courseId,
+      baseContentVersion: 3,
+      version: 7,
+      status: 'DRAFT',
+      completionPolicy: null,
+    };
+    courseRepository.findOneBy.mockResolvedValue({
+      id: courseId,
+      instructorId: owner.id,
+      status: 'PUBLISHED',
+      contentVersion: 3,
+    });
+    revisionRepository.findOneBy.mockResolvedValue(draft);
+    revisionRepository.update.mockResolvedValue({ affected: 1 });
+    const path = `/api/v1/course-revisions/${revisionId}/completion-policy`;
+    const changes = {
+      expectedVersion: 7,
+      sequence: 'SEQUENTIAL',
+      certificateEnabled: true,
+      requiredAssessments: [],
+      chapterPolicies: [
+        { chapterId, requiredItemIds: [], requiredAssessments: [] },
+      ],
+    };
+
+    await request(app.getHttpServer())
+      .put(path)
+      .set('x-mock-user', 'instructorB')
+      .send(changes)
+      .expect(403);
+    await request(app.getHttpServer())
+      .put(path)
+      .set('x-mock-user', 'instructorA')
+      .send({ ...changes, expectedVersion: 6 })
+      .expect(409);
+    expect(revisionRepository.update).not.toHaveBeenCalled();
+
+    const response = await request(app.getHttpServer())
+      .put(path)
+      .set('x-mock-user', 'instructorA')
+      .send(changes)
+      .expect(200);
+    const policy = parseContract('CourseCompletionPolicy', response.body.data);
+    expect(policy).toMatchObject({
+      contentVersion: 3,
+      certificateEnabled: true,
+      sequence: 'SEQUENTIAL',
+      requiredItemIds: [itemId],
+    });
+    expect(itemRepository.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { courseId, revisionId } }),
+    );
+    expect(revisionRepository.update).toHaveBeenCalledWith(
+      { id: revisionId, version: 7, status: 'DRAFT' },
+      { completionPolicy: policy, version: 8 },
+    );
+    expect(courseRepository.update).not.toHaveBeenCalled();
+    expect(policyRepository.save).not.toHaveBeenCalled();
+
+    revisionRepository.findOneBy.mockResolvedValue({
+      ...draft,
+      version: 8,
+      completionPolicy: policy,
+    });
+    const read = await request(app.getHttpServer())
+      .get(path)
+      .set('x-mock-user', 'instructorA')
+      .expect(200);
+    expect(read.body.data).toEqual(policy);
+  });
 
   it('does not expose a published policy to an unenrolled student', async () => {
     courseRepository.findOneBy.mockResolvedValue({
