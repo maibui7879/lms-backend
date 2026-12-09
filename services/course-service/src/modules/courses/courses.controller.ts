@@ -178,4 +178,17 @@ export class InstructorCoursesController {
       meta: { requestId: String(request.headers['x-request-id']) },
     };
   }
+
+  @Get('course-work')
+  @UseGuards(CourseAuthGuard)
+  async listCourseWork(
+    @Query(new InstructorCourseQueryPipe()) query: InstructorCourseQuery,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ) {
+    return {
+      data: await this.courses.listInstructorCourseWork(query, user),
+      meta: { requestId: String(request.headers['x-request-id']) },
+    };
+  }
 }

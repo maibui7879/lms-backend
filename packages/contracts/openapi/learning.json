@@ -7392,6 +7392,26 @@
                 "const": "MIGRATE_AFFECTED_ITEMS"
               }
             ]
+          },
+          "rejectionReason": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "patchNote": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
           }
         },
         "required": [
@@ -9320,6 +9340,105 @@
             "maximum": 100
           }
         },
+        "additionalProperties": false
+      },
+      "InstructorCourseWorkData": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstructorCourseWorkEntry"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "courseCount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "DRAFT": {
+                "type": "number",
+                "minimum": 0
+              },
+              "IN_REVIEW": {
+                "type": "number",
+                "minimum": 0
+              },
+              "PUBLISHED": {
+                "type": "number",
+                "minimum": 0
+              },
+              "REJECTED": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "DRAFT",
+              "IN_REVIEW",
+              "PUBLISHED",
+              "REJECTED"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total",
+          "courseCount",
+          "counts"
+        ],
+        "additionalProperties": false
+      },
+      "InstructorCourseWorkEntry": {
+        "type": "object",
+        "properties": {
+          "course": {
+            "$ref": "#/components/schemas/CourseData"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CourseRevisionData"
+              }
+            ]
+          },
+          "activeRevision": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CourseRevisionData"
+              }
+            ]
+          }
+        },
+        "required": [
+          "course",
+          "revision",
+          "activeRevision"
+        ],
         "additionalProperties": false
       },
       "InstructorQuizListItemData": {

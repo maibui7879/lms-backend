@@ -37,6 +37,7 @@ import { CompletionPolicy } from '../completion-policy/entities/completion-polic
 import { persistNotificationRequested } from '../notifications/persist-notification-requested';
 import { persistReviewNotification } from '../notifications/persist-review-notification';
 import { recordRevisionPublication } from '../revision-metadata/record-revision-publication';
+import { CoursePatchNotice } from '../revision-metadata/entities';
 
 @Injectable()
 export class CourseRevisionsService {
@@ -251,7 +252,27 @@ export class CourseRevisionsService {
       skip: (page - 1) * limit,
       take: limit,
     });
-    return { items: rows.map(revisionData), page, limit, total };
+    const publishedIds = rows
+      .filter(({ status }) => status === 'PUBLISHED')
+      .map(({ id }) => id);
+    const notices = publishedIds.length
+      ? await this.dataSource.getRepository(CoursePatchNotice).find({
+          where: { courseId, revisionId: In(publishedIds) },
+          order: { publishedAt: 'ASC', id: 'ASC' },
+        })
+      : [];
+    const notes = new Map(
+      notices.map(({ revisionId, message }) => [revisionId, message]),
+    );
+    return {
+      items: rows.map((revision) => ({
+        ...revisionData(revision),
+        patchNote: notes.get(revision.id) ?? null,
+      })),
+      page,
+      limit,
+      total,
+    };
   }
 
   async getRevision(id: string, user: AuthUser): Promise<CourseRevisionData> {
@@ -317,6 +338,7 @@ export class CourseRevisionsService {
         {
           status: 'IN_REVIEW',
           submittedAt: new Date(),
+          rejectionReason: null,
           version: dto.expectedVersion + 1,
         },
       );
@@ -361,6 +383,8 @@ export class CourseRevisionsService {
           status: nextStatus,
           contentVersion: nextContentVersion,
           publishedAt: dto.decision === 'APPROVE' ? new Date() : null,
+          rejectionReason:
+            dto.decision === 'REJECT' ? (dto.reason ?? null) : null,
           version: dto.expectedVersion + 1,
         },
       );
@@ -774,5 +798,6 @@ export function revisionData(revision: CourseRevision): CourseRevisionData {
     version: revision.version,
     updateType: revision.updateType,
     migrationPolicy: revision.migrationPolicy,
+    rejectionReason: revision.rejectionReason ?? null,
   };
 }

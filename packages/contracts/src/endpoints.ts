@@ -956,6 +956,18 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 204,
   },
   {
+    operationId: 'listInstructorCourseWork',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/instructor/course-work',
+    access: 'INSTRUCTOR',
+    description:
+      'List the instructor’s courses and revision work with consistent status counts and pagination.',
+    query: 'InstructorCourseQuery',
+    response: 'InstructorCourseWorkData',
+    success: 200,
+  },
+  {
     operationId: 'listInstructorCourses',
     service: 'course',
     method: 'get',

@@ -7,6 +7,7 @@ import {
   CourseReportAction,
 } from './modules/course-reports/course-report.entity';
 import { CourseReports1796102000000 } from './database/migrations/1796102000000-course-reports';
+import { CourseRevisionRejectionReason1796102000001 } from './database/migrations/1796102000001-course-revision-rejection-reason';
 import {
   CourseModerationAudit,
   LearnerCourseReview,
@@ -118,6 +119,7 @@ export function databaseOptions(
       CourseAuthoring1795132803000,
       CourseModerationRatings1795132804000,
       CourseReports1796102000000,
+      CourseRevisionRejectionReason1796102000001,
     ],
     retryAttempts: 1,
     // Keep TLS parameters from the provider URL; never disable certificate verification here.

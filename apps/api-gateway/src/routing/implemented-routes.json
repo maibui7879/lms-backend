@@ -1462,6 +1462,72 @@
   {
     "service": "course",
     "method": "get",
+    "path": "/api/v1/instructor/course-work",
+    "access": "AUTHENTICATED",
+    "operationId": "course_InstructorCoursesController_listCourseWork",
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "IN_REVIEW",
+            "PUBLISHED",
+            "REJECTED"
+          ]
+        },
+        "search": {
+          "type": "string"
+        },
+        "instructorId": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "BEGINNER",
+            "INTERMEDIATE",
+            "ADVANCED",
+            "ALL_LEVELS"
+          ]
+        },
+        "language": {
+          "type": "string"
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "createdAt",
+            "title"
+          ]
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
+        "page": {
+          "type": "number"
+        },
+        "limit": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "service": "course",
+    "method": "get",
     "path": "/api/v1/instructor/courses",
     "access": "AUTHENTICATED",
     "operationId": "course_InstructorCoursesController_list",

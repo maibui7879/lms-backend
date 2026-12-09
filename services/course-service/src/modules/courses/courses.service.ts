@@ -20,6 +20,7 @@ import type {
   PageData,
   PageQuery,
   InstructorCourseQuery,
+  InstructorCourseWorkData,
   UpdateCourseRequest,
   VersionRequest,
 } from '@lms/contracts';
@@ -29,6 +30,7 @@ import { Lesson } from '../lessons/entities/lesson.entity';
 import { LearningItem } from '../learning-items/entities/learning-item.entity';
 import { Enrollment } from '../enrollments/entities/enrollment.entity';
 import { CourseRevision } from '../course-revisions/entities/course-revision.entity';
+import { revisionData } from '../course-revisions/course-revisions.service';
 import { chapterData } from '../chapters/chapters.service';
 import { lessonData } from '../lessons/lessons.service';
 import { learningItemData } from '../learning-items/learning-items.service';
@@ -272,6 +274,140 @@ export class CoursesService {
       take: limit,
     });
     return { items: rows.map(courseData), page, limit, total };
+  }
+
+  async listInstructorCourseWork(
+    query: InstructorCourseQuery,
+    user: AuthUser,
+  ): Promise<InstructorCourseWorkData> {
+    this.requireInstructor(user);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const filter = { instructorId: user.id, ...courseMetadataFilter(query) };
+    const where = query.search
+      ? [
+          { ...filter, title: ILike(`%${query.search}%`) },
+          { ...filter, description: ILike(`%${query.search}%`) },
+        ]
+      : filter;
+    const sort = query.sort === 'title' ? 'title' : '"activityAt"';
+    const direction = query.direction === 'asc' ? 'ASC' : 'DESC';
+
+    return this.repository.manager.transaction(
+      'REPEATABLE READ',
+      async (manager) => {
+        const [filtered, params] = manager
+          .createQueryBuilder(Course, 'course')
+          .select('course.id', 'id')
+          .addSelect('course.title', 'title')
+          .addSelect('course.status', 'status')
+          .addSelect('course.createdAt', 'createdAt')
+          .addSelect('course.updatedAt', 'updatedAt')
+          .addSelect('course.contentVersion', 'contentVersion')
+          .where(where)
+          .getQueryAndParameters();
+        const statusParam = `$${params.length + 1}`;
+        const offsetParam = `$${params.length + 2}`;
+        const limitParam = `$${params.length + 3}`;
+        type WorkRow = {
+          courseId: string | null;
+          revisionId: string | null;
+          activeRevisionId: string | null;
+          courseCount: number;
+          counts: InstructorCourseWorkData['counts'];
+          total: number;
+        };
+        const rows = await manager.query<WorkRow[]>(
+          `WITH filtered_courses AS (${filtered}),
+        work AS (
+          SELECT id AS "courseId", NULL::uuid AS "revisionId", title, status,
+                 CASE WHEN status = 'IN_REVIEW' THEN "updatedAt" ELSE "createdAt" END AS "activityAt"
+            FROM filtered_courses
+          UNION ALL
+          SELECT course.id, revision.id, course.title, revision.status,
+                 COALESCE(revision."submittedAt", revision."createdAt")
+            FROM filtered_courses course
+            JOIN course_revisions revision ON revision."courseId" = course.id
+           WHERE course.status = 'PUBLISHED'
+             AND revision.status IN ('DRAFT', 'IN_REVIEW', 'REJECTED')
+        ), totals AS (
+          SELECT COUNT(*) FILTER (WHERE "revisionId" IS NULL)::int AS "courseCount",
+                 jsonb_build_object(
+                   'DRAFT', COUNT(*) FILTER (WHERE status = 'DRAFT'),
+                   'IN_REVIEW', COUNT(*) FILTER (WHERE status = 'IN_REVIEW'),
+                   'PUBLISHED', COUNT(*) FILTER (WHERE status = 'PUBLISHED'),
+                   'REJECTED', COUNT(*) FILTER (WHERE status = 'REJECTED')
+                 ) AS counts,
+                 COUNT(*) FILTER (WHERE status = ${statusParam} OR
+                   (${statusParam} IS NULL AND "revisionId" IS NULL))::int AS total
+            FROM work
+        ), selected AS (
+          SELECT * FROM work
+           WHERE status = ${statusParam} OR (${statusParam} IS NULL AND "revisionId" IS NULL)
+           ORDER BY ${sort} ${direction}, "courseId", "revisionId"
+           OFFSET ${offsetParam} LIMIT ${limitParam}
+        )
+        SELECT selected."courseId", selected."revisionId", active.id AS "activeRevisionId", totals.*
+          FROM totals
+          LEFT JOIN selected ON true
+          LEFT JOIN filtered_courses course ON course.id = selected."courseId"
+          LEFT JOIN LATERAL (
+            SELECT revision.id FROM course_revisions revision
+             WHERE selected."revisionId" IS NULL AND selected.status = 'PUBLISHED'
+               AND revision."courseId" = course.id
+               AND (revision.status IN ('DRAFT', 'IN_REVIEW')
+                 OR (revision.status = 'REJECTED' AND revision."baseContentVersion" = course."contentVersion"))
+             ORDER BY (revision.status = 'REJECTED'), revision."createdAt" DESC, revision.id
+             LIMIT 1
+          ) active ON true
+         ORDER BY selected.${sort} ${direction}, selected."courseId", selected."revisionId"`,
+          [...params, query.status ?? null, (page - 1) * limit, limit],
+        );
+        const courseIds = rows.flatMap(({ courseId }) =>
+          courseId ? [courseId] : [],
+        );
+        const revisionIds = rows.flatMap(({ revisionId, activeRevisionId }) =>
+          [revisionId, activeRevisionId].filter(
+            (id): id is string => id !== null,
+          ),
+        );
+        const [courses, revisions] = await Promise.all([
+          courseIds.length ? manager.findBy(Course, { id: In(courseIds) }) : [],
+          revisionIds.length
+            ? manager.findBy(CourseRevision, { id: In(revisionIds) })
+            : [],
+        ]);
+        const coursesById = new Map(
+          courses.map((course) => [course.id, courseData(course)]),
+        );
+        const revisionsById = new Map(
+          revisions.map((revision) => [revision.id, revisionData(revision)]),
+        );
+        return {
+          page,
+          limit,
+          total: rows[0].total,
+          courseCount: rows[0].courseCount,
+          counts: rows[0].counts,
+          items: rows.flatMap(({ courseId, revisionId, activeRevisionId }) => {
+            const course = courseId ? coursesById.get(courseId) : undefined;
+            return course
+              ? [
+                  {
+                    course,
+                    revision: revisionId
+                      ? (revisionsById.get(revisionId) ?? null)
+                      : null,
+                    activeRevision: activeRevisionId
+                      ? (revisionsById.get(activeRevisionId) ?? null)
+                      : null,
+                  },
+                ]
+              : [];
+          }),
+        };
+      },
+    );
   }
 
   async listLearners(

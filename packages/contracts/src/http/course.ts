@@ -57,6 +57,26 @@ export interface CourseRevisionData {
   version: number;
   updateType: RevisionUpdateType;
   migrationPolicy: MigrationPolicy;
+  rejectionReason?: string | null;
+  patchNote?: string | null;
+}
+export interface InstructorCourseWorkEntry {
+  course: CourseData;
+  revision: CourseRevisionData | null;
+  activeRevision: CourseRevisionData | null;
+}
+export interface InstructorCourseWorkData {
+  items: InstructorCourseWorkEntry[];
+  page: number;
+  limit: number;
+  total: number;
+  courseCount: number;
+  counts: {
+    DRAFT: number;
+    IN_REVIEW: number;
+    PUBLISHED: number;
+    REJECTED: number;
+  };
 }
 export interface CreateCourseRevisionRequest {
   baseContentVersion: number;
