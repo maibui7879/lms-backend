@@ -38,6 +38,7 @@ export class CourseSkillsService {
     context: CourseRequestContext,
     view?: 'LEARNING' | 'MANAGEMENT',
   ) {
+    let managementError: HttpException | undefined;
     if (view !== 'LEARNING' && user.role !== 'STUDENT') {
       try {
         await this.requireManager(courseId, user, context);
@@ -51,6 +52,7 @@ export class CourseSkillsService {
           error.getStatus() !== 403
         )
           throw error;
+        managementError = error;
       }
     } else if (view === 'MANAGEMENT') {
       throw apiError('FORBIDDEN', 'Course management is required');
@@ -67,6 +69,7 @@ export class CourseSkillsService {
           };
         }
       }
+      if (managementError) throw managementError;
       throw apiError('ENROLLMENT_REQUIRED', 'Course access is required');
     }
 

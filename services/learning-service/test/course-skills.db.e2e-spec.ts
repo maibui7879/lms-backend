@@ -258,6 +258,20 @@ suite(
       expect(
         (await list('instructorA', draftId).expect(403)).body.error.code,
       ).toBe('NOT_COURSE_OWNER');
+      expect(
+        (
+          await list('instructorA', draftId)
+            .query({ view: 'LEARNING' })
+            .expect(403)
+        ).body.error.code,
+      ).toBe('ENROLLMENT_REQUIRED');
+      expect(
+        (
+          await list('instructorA', draftId)
+            .query({ view: 'MANAGEMENT' })
+            .expect(403)
+        ).body.error.code,
+      ).toBe('NOT_COURSE_OWNER');
       await patch(skill.id, { status: 'INACTIVE', expectedVersion: 1 }).expect(
         404,
       );

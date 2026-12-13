@@ -16,6 +16,7 @@ import { apiError } from '../../common/api-error';
 import { CourseClient } from '../../integrations/course.client';
 import type { CourseRequestContext } from '../../integrations/course.client';
 import { lockCourseMigration } from '../../database/course-migration-lock';
+import { ProgressService } from '../progress/progress.service';
 import { CourseItemMigration } from '../progress/entities/course-item-migration.entity';
 import { AssessmentAttemptsRepository } from '../progress-sync/repositories/assessment-attempts.repository';
 import type { AssessmentAttempt } from '../progress-sync/entities/assessment-attempt.entity';
@@ -60,6 +61,7 @@ export class MasteryService {
     private readonly saved: MasteryResultsRepository,
     private readonly calculator: MasteryCalculator,
     private readonly attempts: AssessmentAttemptsRepository,
+    private readonly progress: ProgressService,
   ) {}
 
   async current(
@@ -67,8 +69,11 @@ export class MasteryService {
     user: AuthUser,
     context: CourseRequestContext,
   ): Promise<MasteryData> {
-    return this.refresh(courseId, user, context, (manager, enrollment, data) =>
-      this.saved.saveCurrent(manager, enrollment, data),
+    return this.refresh(
+      courseId,
+      user,
+      context,
+      (_manager, _enrollment, data) => data,
     );
   }
 
@@ -78,14 +83,8 @@ export class MasteryService {
     user: AuthUser,
     context: CourseRequestContext,
   ): Promise<PageData<MasteryHistoryPoint>> {
-    return this.refresh(
-      courseId,
-      user,
-      context,
-      async (manager, enrollment, data) => {
-        await this.saved.saveCurrent(manager, enrollment, data);
-        return this.saved.history(manager, enrollment, pageQuery);
-      },
+    return this.refresh(courseId, user, context, (manager, enrollment) =>
+      this.saved.history(manager, enrollment, pageQuery),
     );
   }
 
@@ -95,24 +94,50 @@ export class MasteryService {
     asOf: number,
   ) {
     return this.saved.refresh(enrollment, async (manager) => {
-      const { currentSkills, courseSkills, contributing } =
-        await this.loadEvidence(manager, enrollment, structure, asOf);
-      return {
-        skills: currentSkills,
-        activeSkills: new Map(
-          courseSkills
-            .filter(({ status }) => status === 'ACTIVE')
-            .map(({ id, name }) => [id, name]),
-        ),
-        history: contributing.map(({ result, effectiveAt, scores }) => ({
-          effectiveAt,
-          gradedAt: result.gradedAt,
-          attemptId: result.attemptId,
-          assessmentVersion: result.assessmentVersion,
-          scores,
-        })),
-      };
+      return this.recommendationSummary(
+        await this.loadEvidence(manager, enrollment, structure, asOf),
+      );
     });
+  }
+
+  recommendationEvidenceFromRows(
+    enrollment: EnrollmentSnapshotData,
+    structure: CourseLearningStructure,
+    migrations: CourseItemMigration[],
+    attempts: AssessmentAttempt[],
+    courseSkills: CourseSkill[],
+  ) {
+    return this.recommendationSummary(
+      this.reportingEvidence(
+        enrollment,
+        structure,
+        migrations,
+        attempts,
+        courseSkills,
+      ),
+    );
+  }
+
+  private recommendationSummary({
+    currentSkills,
+    courseSkills,
+    contributing,
+  }: ReturnType<MasteryService['reportingEvidence']>) {
+    return {
+      skills: currentSkills,
+      activeSkills: new Map(
+        courseSkills
+          .filter(({ status }) => status === 'ACTIVE')
+          .map(({ id, name }) => [id, name]),
+      ),
+      history: contributing.map(({ result, effectiveAt, scores }) => ({
+        effectiveAt,
+        gradedAt: result.gradedAt,
+        attemptId: result.attemptId,
+        assessmentVersion: result.assessmentVersion,
+        scores,
+      })),
+    };
   }
 
   private async refresh<T>(
@@ -122,27 +147,35 @@ export class MasteryService {
     finish: (
       manager: EntityManager,
       enrollment: EnrollmentSnapshotData,
-      data: Omit<MasteryData, 'updatedAt'>,
-    ) => Promise<T>,
+      data: MasteryData,
+    ) => Promise<T> | T,
   ): Promise<T> {
     if (!canLearn(user))
       throw apiError('FORBIDDEN', 'An active learner account is required');
 
-    for await (const enrollment of this.courses.enrollments(context)) {
+    for await (const { enrollment, course } of this.courses.enrolledCourses(
+      context,
+    )) {
       if (
         enrollment.courseId.toLowerCase() !== courseId ||
         enrollment.userId !== user.id ||
         enrollment.status === 'CANCELLED'
       )
         continue;
-      const structure = await this.courses.structure(enrollment, context);
+      const [structure] = await this.progress.loadPinnedStructures(
+        [{ ...enrollment, publishedVersion: course.contentVersion }],
+        context,
+      );
       return this.saved.refresh(enrollment, async (manager) => {
         const { results, skillNames, currentSkills } = await this.loadEvidence(
           manager,
           enrollment,
-          structure,
+          structure!,
         );
-        const existing = await this.saved.snapshotKeys(manager, enrollment);
+        const { existing, previous } = await this.saved.readState(
+          manager,
+          enrollment,
+        );
         const recordedAt = new Date().toISOString();
         const points = results.flatMap(
           ({ result, scope, effectiveAt }, index) => {
@@ -168,12 +201,18 @@ export class MasteryService {
           },
         );
         await this.saved.saveSnapshots(manager, enrollment, points);
-        return finish(manager, enrollment, {
-          courseId,
-          userId: user.id,
-          skills: currentSkills,
-          algorithmVersion: this.calculator.algorithmVersion,
-        });
+        const current = await this.saved.saveCurrent(
+          manager,
+          enrollment,
+          {
+            courseId,
+            userId: user.id,
+            skills: currentSkills,
+            algorithmVersion: this.calculator.algorithmVersion,
+          },
+          previous,
+        );
+        return finish(manager, enrollment, current);
       });
     }
     throw apiError('ENROLLMENT_REQUIRED', 'Course access is required');
