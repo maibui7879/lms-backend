@@ -216,7 +216,8 @@ suite(
         'INSTRUCTOR',
         user.id,
       ]);
-      await list().expect(403);
+      const response = await list().expect(401);
+      expect(response.body.error.code).toBe('UNAUTHORIZED');
     });
     it('rejects an unauthenticated fixture header on the real Learning app', async () => {
       await request(app!.getHttpServer())
