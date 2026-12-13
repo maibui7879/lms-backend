@@ -1,7 +1,10 @@
 import { NotificationOutbox } from '../modules/notifications/notification-outbox.entity';
 import { LearningNotifications1796002000000 } from './migrations/1796002000000-learning-notifications';
 import { HttpException, Injectable } from '@nestjs/common';
-import type { OnApplicationShutdown } from '@nestjs/common';
+import type {
+  OnApplicationBootstrap,
+  OnApplicationShutdown,
+} from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import { apiError } from '../common/api-error';
@@ -81,8 +84,18 @@ export function createLearningDataSource(url: string | undefined): DataSource {
 }
 
 @Injectable()
-export class LearningDatabase implements OnApplicationShutdown {
+export class LearningDatabase
+  implements OnApplicationBootstrap, OnApplicationShutdown
+{
   private connection?: Promise<DataSource>;
+
+  async onApplicationBootstrap(): Promise<void> {
+    if (process.env.NODE_ENV !== 'production' || !process.env.DATABASE_URL)
+      return;
+    // Reuse the lazy initialization promise. A failed connection is retried
+    // by run() on the next request.
+    await this.run(() => Promise.resolve()).catch(() => undefined);
+  }
 
   // Take the cutoff from the same clock that timestamps progress writes.
   async readTime(manager?: EntityManager): Promise<number> {
