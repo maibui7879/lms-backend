@@ -1582,6 +1582,18 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 200,
   },
   {
+    operationId: 'getLearningReportOverview',
+    service: 'learning',
+    method: 'get',
+    path: '/api/v1/learning/courses/{id}/report-overview',
+    access: 'COURSE_OWNER',
+    description:
+      'Lấy gói báo cáo đầu trang cho chủ khóa hoặc Admin của khóa đã duyệt. Thống kê toàn khóa, trang 1 gồm tối đa 20 học viên. Khoảng ngày [fromAt, toAt) chỉ áp dụng cho biểu đồ.',
+    query: 'LearningReportDateQuery',
+    response: 'LearningReportOverviewData',
+    success: 200,
+  },
+  {
     operationId: 'getLearningStatistics',
     service: 'learning',
     method: 'get',

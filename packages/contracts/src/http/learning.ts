@@ -1,6 +1,7 @@
 import type { Uuid } from './common';
+import type { LearnerProgressSummary } from '../internal/integration';
 import type { ProgressSyncStatus } from './quiz';
-import type { VersionRequest } from '../common/pagination';
+import type { VersionRequest, PageData } from '../common/pagination';
 
 export type LearningStatus =
   'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'OUTDATED' | 'RESET';
@@ -305,4 +306,11 @@ export interface ProgressSyncData {
   status: ProgressSyncStatus;
   updatedAt: string | null;
   error: { code: 'PROJECTION_FAILED'; message: string } | null;
+}
+
+/** Initial approved-course report. Date filters apply only to analytics. */
+export interface LearningReportOverviewData {
+  statistics: LearningStatisticsData;
+  analytics: LearningAnalyticsData;
+  learners: PageData<LearnerProgressSummary>;
 }

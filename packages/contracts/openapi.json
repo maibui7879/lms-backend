@@ -13279,6 +13279,109 @@
         }
       }
     },
+    "/api/v1/learning/courses/{id}/report-overview": {
+      "get": {
+        "operationId": "getLearningReportOverview",
+        "tags": [
+          "learning"
+        ],
+        "description": "Role sử dụng: COURSE_OWNER. Lấy gói báo cáo đầu trang cho chủ khóa hoặc Admin của khóa đã duyệt. Thống kê toàn khóa, trang 1 gồm tối đa 20 học viên. Khoảng ngày [fromAt, toAt) chỉ áp dụng cho biểu đồ.",
+        "x-access-policy": "COURSE_OWNER",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "fromAt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "toAt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LearningReportOverviewData"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ApiMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ."
+          },
+          "401": {
+            "description": "Chưa đăng nhập hoặc token hết hạn."
+          },
+          "403": {
+            "description": "Không có quyền thực hiện."
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu."
+          },
+          "409": {
+            "description": "Xung đột phiên bản hoặc trạng thái."
+          },
+          "422": {
+            "description": "Không đáp ứng điều kiện nghiệp vụ."
+          },
+          "503": {
+            "description": "Dịch vụ tạm thời không khả dụng."
+          },
+          "504": {
+            "description": "Quá thời gian chờ dịch vụ."
+          }
+        }
+      }
+    },
     "/api/v1/learning/courses/{id}/statistics": {
       "get": {
         "operationId": "getLearningStatistics",
@@ -22778,6 +22881,54 @@
             "format": "date-time"
           }
         },
+        "additionalProperties": false
+      },
+      "LearningReportOverviewData": {
+        "type": "object",
+        "properties": {
+          "statistics": {
+            "$ref": "#/components/schemas/LearningStatisticsData"
+          },
+          "analytics": {
+            "$ref": "#/components/schemas/LearningAnalyticsData"
+          },
+          "learners": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LearnerProgressSummary"
+                }
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "items",
+              "page",
+              "limit",
+              "total"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "statistics",
+          "analytics",
+          "learners"
+        ],
         "additionalProperties": false
       },
       "LearningResumeData": {

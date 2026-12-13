@@ -133,6 +133,7 @@ export interface SchemaTypes {
   LearningPercentBand: Contracts.LearningPercentBand;
   LearningRecentQuiz: Contracts.LearningRecentQuiz;
   LearningReportDateQuery: Contracts.LearningReportDateQuery;
+  LearningReportOverviewData: Contracts.LearningReportOverviewData;
   LearningResumeData: Contracts.LearningResumeData;
   LearningStatisticsData: Contracts.LearningStatisticsData;
   LearningStatus: Contracts.LearningStatus;
