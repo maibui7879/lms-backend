@@ -14,6 +14,7 @@ import type {
   ContentVersionQuery,
 } from '@lms/contracts';
 import { In, IsNull, Repository } from 'typeorm';
+import { readLearningSnapshots } from './learning-snapshots';
 import { Chapter } from '../chapters/entities/chapter.entity';
 import { chapterData } from '../chapters/chapters.service';
 import { CompletionPolicyService } from '../completion-policy/completion-policy.service';
@@ -154,71 +155,39 @@ export class InternalService {
     requests: CourseContentReferenceQuery[],
   ): Promise<CourseLearningStructure[]> {
     if (!requests.length) return [];
-    const keys = requests.map(({ courseId, contentVersion }) => ({
-      courseId: courseId.toLowerCase(),
-      contentVersion,
-    }));
-    const [courses, revisions] = await Promise.all([
-      this.courses.findBy({ id: In(keys.map((k) => k.courseId)) }),
-      this.revisions.findBy(
-        keys.map((k) => ({ ...k, status: 'PUBLISHED' as const })),
-      ),
-    ]);
-    const selected = keys.map(({ courseId, contentVersion }) => {
-      const course = courses.find((c) => c.id === courseId);
-      if (!course) throw new NotFoundException('Course not found');
-      const revision = revisions.find(
-        (r) => r.courseId === courseId && r.contentVersion === contentVersion,
-      );
-      const initial =
-        course.initialPublishedContentVersion ??
-        (course.publishedRevisionId ? undefined : course.contentVersion);
+    const rows = await readLearningSnapshots(this.courses.manager, requests);
+    if (rows.length !== requests.length)
+      throw new ConflictException('Ambiguous course snapshot');
+    return rows.map((row, i) => {
+      const { courseId, contentVersion } = requests[i]!;
+      if (!row.id) throw new NotFoundException('Course not found');
       if (
-        contentVersion > course.contentVersion ||
-        (!revision && contentVersion !== initial)
+        row.id !== courseId.toLowerCase() ||
+        row.requested !== contentVersion ||
+        contentVersion > row.currentVersion ||
+        (!row.revisionId && contentVersion !== row.initialVersion)
       )
         throw new ConflictException({
           code: 'CONTENT_VERSION_UNAVAILABLE',
           message: 'No published snapshot exists for the requested version',
         });
-      return { course, contentVersion, revisionId: revision?.id ?? null };
-    });
-    const where = selected.map(({ course, revisionId }) => ({
-      courseId: course.id,
-      revisionId: revisionId ?? IsNull(),
-    }));
-    const [chapters, lessons, items] = await Promise.all([
-      this.chapters.find({ where, order: { order: 'ASC' } }),
-      this.lessons.find({ where, order: { order: 'ASC' } }),
-      this.items.find({ where, order: { order: 'ASC' } }),
-    ]);
-    const snapshots = selected.map((snapshot) => {
-      const belongs = (row: Chapter | Lesson | LearningItem) =>
-        row.courseId === snapshot.course.id &&
-        (row.revisionId ?? null) === snapshot.revisionId;
-      return {
-        ...snapshot,
-        chapters: chapters.filter(belongs),
-        lessons: lessons.filter(belongs),
-        items: items.filter(belongs),
-      };
-    });
-    const policies = await this.completionPolicies.getForSnapshots(snapshots);
-    return snapshots.map(
-      (
-        { course, contentVersion, revisionId, chapters, lessons, items },
-        index,
-      ) =>
-        this.structure(
-          course.id,
-          contentVersion,
-          revisionId ?? course.id,
+      const { id, revisionId, chapters, lessons, items, policy } = row;
+      return this.structure(
+        id,
+        contentVersion,
+        revisionId ?? id,
+        chapters,
+        lessons,
+        items,
+        this.completionPolicies.forSnapshot(
+          { id, contentVersion },
+          policy,
           chapters,
           lessons,
           items,
-          policies[index]!,
         ),
-    );
+      );
+    });
   }
 
   async getLearningStructure(

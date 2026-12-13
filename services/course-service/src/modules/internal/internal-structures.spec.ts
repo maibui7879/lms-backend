@@ -8,66 +8,71 @@ const keys = [
   { courseId, contentVersion: 1 },
 ];
 function setup() {
-  const courses = {
-    findBy: jest.fn(async () => [
-      { id: courseId, contentVersion: 3, initialPublishedContentVersion: 1 },
-    ]),
-  };
-  const revisions = {
-    findBy: jest.fn(async () => [{ ...keys[0], id: 'rev3' }]),
-  };
-  const chapters = { find: jest.fn(async () => []) };
-  const lessons = { find: jest.fn(async () => []) };
-  const items = {
-    find: jest.fn(async () => [
-      { id: 'old', courseId, required: true, revisionId: null },
-      { id: 'new', courseId, required: true, revisionId: 'rev3' },
-    ]),
-  };
-  const policies = {
-    findBy: jest.fn(async () => [{ ...keys[0], requiredItemIds: ['custom'] }]),
-  };
+  const query = jest.fn(
+    async (_sql: string, [ids, versions]: [string[], number[]]) =>
+      versions.map((requested, i) => ({
+        id: ids[i] === courseId ? courseId : null,
+        currentVersion: 3,
+        initialVersion: 1,
+        requested,
+        revisionId: requested === 3 ? 'rev3' : null,
+        chapters: [],
+        lessons: [],
+        items: [
+          { id: requested === 3 ? 'new' : 'old', courseId, required: true },
+        ],
+        policy:
+          requested === 3 ? { ...keys[0], requiredItemIds: ['custom'] } : null,
+      })),
+  );
+  const courses = { manager: { query } };
+  const unused = {} as never;
   const policy = new CompletionPolicyService(
-    policies as never,
-    courses as never,
-    revisions as never,
-    chapters as never,
-    lessons as never,
-    items as never,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
   );
   return {
     service: new InternalService(
       courses as never,
-      revisions as never,
-      chapters as never,
-      lessons as never,
-      items as never,
-      {} as never,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
       policy,
     ),
-    policies,
-    items,
+    query,
   };
 }
 it('uses the exact revision and falls back to required items only for the initial version', async () => {
-  const { service, policies, items } = setup();
+  const { service, query } = setup();
   const rows = await service.getLearningStructures(keys);
   expect(rows.map((r) => r.outline.revisionId)).toEqual(['rev3', courseId]);
   expect(rows.map((r) => r.completionPolicy.requiredItemIds)).toEqual([
     ['custom'],
     ['old'],
   ]);
-  expect(policies.findBy).toHaveBeenCalledTimes(1);
-  expect(items.find).toHaveBeenCalledTimes(1);
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(query).toHaveBeenCalledWith(
+    expect.stringContaining('WITH ORDINALITY'),
+    [
+      [courseId, courseId],
+      [3, 1],
+    ],
+  );
 });
 it.each([2, 4])(
   'fails the entire batch on missing snapshot %s',
   async (contentVersion) => {
-    const { service, items } = setup();
+    const { service, query } = setup();
     await expect(
       service.getLearningStructures([...keys, { courseId, contentVersion }]),
     ).rejects.toMatchObject({ status: 409 });
-    expect(items.find).not.toHaveBeenCalled();
+    expect(query).toHaveBeenCalledTimes(1);
   },
 );
 it('requires 1 to 20 distinct snapshot pairs', () => {
@@ -83,4 +88,13 @@ it('requires 1 to 20 distinct snapshot pairs', () => {
     expect(() =>
       parseContract('CourseStructuresRequest', { snapshots }),
     ).toThrow();
+});
+
+it('does not query an empty batch and refuses missing courses', async () => {
+  const { service, query } = setup();
+  await expect(service.getLearningStructures([])).resolves.toEqual([]);
+  expect(query).not.toHaveBeenCalled();
+  await expect(
+    service.getLearningStructures([{ courseId: 'missing', contentVersion: 1 }]),
+  ).rejects.toMatchObject({ status: 404 });
 });

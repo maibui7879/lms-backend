@@ -124,6 +124,8 @@ export function databaseOptions(
     retryAttempts: 1,
     // Keep TLS parameters from the provider URL; never disable certificate verification here.
     logging: false,
-    extra: { connectionTimeoutMillis: 10000 },
+    // Reuse one established PostgreSQL connection across gaps between page views.
+    // Additional connections still expire after idle bursts.
+    extra: { connectionTimeoutMillis: 10000, min: 1, idleTimeoutMillis: 30000 },
   };
 }

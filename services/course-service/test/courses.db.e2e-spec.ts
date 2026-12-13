@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
 import ids from '@lms/contracts/fixtures/ids.json';
+import { InternalService } from '../src/modules/internal/internal.service';
 import { Course } from '../src/modules/courses/entities/course.entity';
 import { Chapter } from '../src/modules/chapters/entities/chapter.entity';
 import { Lesson } from '../src/modules/lessons/entities/lesson.entity';
@@ -149,6 +150,19 @@ suite(
         .get(`/api/v1/courses/${created[0]}/outline`)
         .set('x-mock-user', 'instructorA')
         .expect(200);
+      const internal = app.get(InternalService);
+      const snapshot = { courseId: row.id, contentVersion: 4 };
+      const batch = await internal.getLearningStructures([snapshot]);
+      expect(batch).toEqual([
+        await internal.getLearningStructure(row.id, snapshot),
+      ]);
+      expect(batch[0]?.completionPolicy.requiredItemIds).toEqual([itemRow.id]);
+      await expect(
+        internal.getLearningStructures([
+          snapshot,
+          { ...snapshot, contentVersion: 5 },
+        ]),
+      ).rejects.toMatchObject({ status: 409 });
       expect(outline.body.data).toMatchObject({
         courseId: created[0],
         // Initial 1 + chapter + lesson + learning item = 4.
