@@ -94,6 +94,7 @@ export class InternalServiceGuard implements CanActivate {
         checkEnrollment: ['quiz-service', 'learning-service'],
         checkCourseAccess: ['quiz-service', 'learning-service'],
         getContentReference: ['quiz-service'],
+        getLearningStructures: ['learning-service'],
         getLearningStructure: ['learning-service'],
         getCourseItemMigrationContext: ['learning-service'],
       };

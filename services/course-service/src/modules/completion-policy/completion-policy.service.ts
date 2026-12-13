@@ -140,6 +140,42 @@ export class CompletionPolicyService {
     return { course, revision };
   }
 
+  async getForSnapshots(
+    snapshots: {
+      course: Course;
+      contentVersion: number;
+      chapters: Chapter[];
+      lessons: Lesson[];
+      items: LearningItem[];
+    }[],
+  ): Promise<CourseCompletionPolicy[]> {
+    if (!snapshots.length) return [];
+    const policies = await this.policies.findBy(
+      snapshots.map(({ course, contentVersion }) => ({
+        courseId: course.id,
+        contentVersion,
+      })),
+    );
+    return snapshots.map(
+      ({ course, contentVersion, chapters, lessons, items }) => {
+        const policy = policies.find(
+          (p) =>
+            p.courseId === course.id && p.contentVersion === contentVersion,
+        );
+        return this.toContract(
+          course,
+          policy ??
+            this.defaultPolicy(
+              { ...course, contentVersion },
+              items,
+              chapters,
+              lessons,
+            ),
+        );
+      },
+    );
+  }
+
   async getForInternal(
     courseId: string,
     contentVersion: number,

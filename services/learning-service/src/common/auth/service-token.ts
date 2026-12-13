@@ -6,6 +6,7 @@ export function createServiceToken(
   scope:
     | 'getUserAccess'
     | 'getUserSummary'
+    | 'getLearningStructures'
     | 'getLearningStructure'
     | 'checkCourseAccess'
     | 'getCourseItemMigrationContext'

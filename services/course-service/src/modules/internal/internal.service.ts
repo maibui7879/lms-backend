@@ -10,6 +10,7 @@ import type {
   CourseContentReference,
   CourseContentReferenceQuery,
   CourseLearningStructure,
+  CourseCompletionPolicy,
   ContentVersionQuery,
 } from '@lms/contracts';
 import { In, IsNull, Repository } from 'typeorm';
@@ -149,6 +150,77 @@ export class InternalService {
     return references[0]!;
   }
 
+  async getLearningStructures(
+    requests: CourseContentReferenceQuery[],
+  ): Promise<CourseLearningStructure[]> {
+    if (!requests.length) return [];
+    const keys = requests.map(({ courseId, contentVersion }) => ({
+      courseId: courseId.toLowerCase(),
+      contentVersion,
+    }));
+    const [courses, revisions] = await Promise.all([
+      this.courses.findBy({ id: In(keys.map((k) => k.courseId)) }),
+      this.revisions.findBy(
+        keys.map((k) => ({ ...k, status: 'PUBLISHED' as const })),
+      ),
+    ]);
+    const selected = keys.map(({ courseId, contentVersion }) => {
+      const course = courses.find((c) => c.id === courseId);
+      if (!course) throw new NotFoundException('Course not found');
+      const revision = revisions.find(
+        (r) => r.courseId === courseId && r.contentVersion === contentVersion,
+      );
+      const initial =
+        course.initialPublishedContentVersion ??
+        (course.publishedRevisionId ? undefined : course.contentVersion);
+      if (
+        contentVersion > course.contentVersion ||
+        (!revision && contentVersion !== initial)
+      )
+        throw new ConflictException({
+          code: 'CONTENT_VERSION_UNAVAILABLE',
+          message: 'No published snapshot exists for the requested version',
+        });
+      return { course, contentVersion, revisionId: revision?.id ?? null };
+    });
+    const where = selected.map(({ course, revisionId }) => ({
+      courseId: course.id,
+      revisionId: revisionId ?? IsNull(),
+    }));
+    const [chapters, lessons, items] = await Promise.all([
+      this.chapters.find({ where, order: { order: 'ASC' } }),
+      this.lessons.find({ where, order: { order: 'ASC' } }),
+      this.items.find({ where, order: { order: 'ASC' } }),
+    ]);
+    const snapshots = selected.map((snapshot) => {
+      const belongs = (row: Chapter | Lesson | LearningItem) =>
+        row.courseId === snapshot.course.id &&
+        (row.revisionId ?? null) === snapshot.revisionId;
+      return {
+        ...snapshot,
+        chapters: chapters.filter(belongs),
+        lessons: lessons.filter(belongs),
+        items: items.filter(belongs),
+      };
+    });
+    const policies = await this.completionPolicies.getForSnapshots(snapshots);
+    return snapshots.map(
+      (
+        { course, contentVersion, revisionId, chapters, lessons, items },
+        index,
+      ) =>
+        this.structure(
+          course.id,
+          contentVersion,
+          revisionId ?? course.id,
+          chapters,
+          lessons,
+          items,
+          policies[index]!,
+        ),
+    );
+  }
+
   async getLearningStructure(
     courseId: string,
     query: ContentVersionQuery,
@@ -196,11 +268,34 @@ export class InternalService {
         order: { order: 'ASC' },
       }),
     ]);
+    return this.structure(
+      courseId,
+      query.contentVersion,
+      revision?.id ?? courseId,
+      chapters,
+      lessons,
+      items,
+      await this.completionPolicies.getForInternal(
+        courseId,
+        query.contentVersion,
+      ),
+    );
+  }
+
+  private structure(
+    courseId: string,
+    contentVersion: number,
+    revisionId: string,
+    chapters: Chapter[],
+    lessons: Lesson[],
+    items: LearningItem[],
+    completionPolicy: CourseCompletionPolicy,
+  ): CourseLearningStructure {
     return {
       outline: {
         courseId,
-        revisionId: revision?.id ?? courseId,
-        contentVersion: query.contentVersion,
+        revisionId,
+        contentVersion,
         chapters: chapters.map((chapter) => ({
           ...chapterData(chapter),
           lessons: lessons
@@ -211,15 +306,12 @@ export class InternalService {
                 .filter((item) => item.lessonId === lesson.id)
                 .map((item) => ({
                   ...learningItemData(item),
-                  contentVersion: query.contentVersion,
+                  contentVersion,
                 })),
             })),
         })),
       },
-      completionPolicy: await this.completionPolicies.getForInternal(
-        courseId,
-        query.contentVersion,
-      ),
+      completionPolicy,
     };
   }
 }
