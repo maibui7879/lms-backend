@@ -73,6 +73,8 @@ function propertyRules(name, schema, parentName) {
   }
   if (schema.type === 'number') {
     schema.minimum = 0;
+    if (parentName === 'LearningContentQuery' && name === 'contentVersion')
+      schema.minimum = 1;
     if (/Percent$/.test(name)) schema.maximum = 100;
     if (
       [
@@ -325,6 +327,11 @@ for (const name of [
     pattern: '^[^\\u0000]*$',
   });
 }
+Object.assign(definitions.CourseStructuresRequest.properties.snapshots, {
+  minItems: 1,
+  maxItems: 20,
+  uniqueItems: true,
+});
 definitions.UpdateCourseSkillRequest.minProperties = 2;
 definitions.UpdateCourseSkillRequest.properties.expectedVersion.maximum = 2147483647;
 Object.assign(definitions.ValidateCourseSkillsRequest.properties.skillIds, {

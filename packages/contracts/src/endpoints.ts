@@ -1297,6 +1297,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     method: 'put',
     path: '/api/v1/learning/lessons/{id}/completion',
     access: 'ENROLLED',
+    query: 'LearningContentQuery',
     description:
       'Ghi nhận learner đã hoàn thành lesson theo contentVersion đang enroll và cập nhật tiến độ.',
     request: 'CompleteLessonRequest',
@@ -1309,6 +1310,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     method: 'put',
     path: '/api/v1/learning/items/{id}/completion',
     access: 'ENROLLED',
+    query: 'LearningContentQuery',
     description:
       'Ghi nhận learner đã hoàn thành learning item hợp lệ và cập nhật tiến độ course.',
     request: 'CompleteItemRequest',
@@ -1321,6 +1323,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     method: 'get',
     path: '/api/v1/learning/lessons/{id}/progress',
     access: 'ENROLLED',
+    query: 'LearningContentQuery',
     description:
       'Lấy tiến độ của learner trong một lesson, gồm trạng thái item và completion.',
     response: 'LessonProgressData',
@@ -1712,6 +1715,19 @@ export const ENDPOINTS: readonly EndpointContract[] = [
       'Lấy tham chiếu quiz trong learning item hoặc cuối chapter của đúng courseId/contentVersion. Bắt buộc truyền cả hai query params; không mặc định bản mới. Trả placement/chapterId; SECTION_END có lessonId và learningItemId null. requiredForCompletion lấy từ completion policy cùng snapshot. Không có reference trả 404; phiên bản không khả dụng hoặc nhiều vị trí trùng quiz trả 409.',
     query: 'CourseContentReferenceQuery',
     response: 'CourseContentReference',
+    success: 200,
+  },
+  {
+    operationId: 'getLearningStructures',
+    service: 'course',
+    method: 'post',
+    path: '/api/v1/internal/courses/structures',
+    access: 'INTERNAL',
+    description:
+      'Đọc 1–20 cấu trúc đã xuất bản theo đúng thứ tự và phiên bản ghi danh. Lỗi một phiên bản thì từ chối cả lô.',
+    request: 'CourseStructuresRequest',
+    response: 'CourseLearningStructure',
+    array: true,
     success: 200,
   },
   {

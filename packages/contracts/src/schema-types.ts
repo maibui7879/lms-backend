@@ -76,6 +76,7 @@ export interface SchemaTypes {
   CourseSkillsData: Contracts.CourseSkillsData;
   CourseSkillsQuery: Contracts.CourseSkillsQuery;
   CourseStatus: Contracts.CourseStatus;
+  CourseStructuresRequest: Contracts.CourseStructuresRequest;
   CreateChapterRequest: Contracts.CreateChapterRequest;
   CreateCourseReportRequest: Contracts.CreateCourseReportRequest;
   CreateCourseRequest: Contracts.CreateCourseRequest;
@@ -122,6 +123,7 @@ export interface SchemaTypes {
   LearnerProgressSummary: Contracts.LearnerProgressSummary;
   LearningAnalyticsData: Contracts.LearningAnalyticsData;
   LearningAnalyticsQuery: Contracts.LearningAnalyticsQuery;
+  LearningContentQuery: Contracts.LearningContentQuery;
   LearningDashboardCourse: Contracts.LearningDashboardCourse;
   LearningDashboardData: Contracts.LearningDashboardData;
   LearningItemAttachment: Contracts.LearningItemAttachment;

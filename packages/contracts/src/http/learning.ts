@@ -44,6 +44,12 @@ export interface LessonProgressData {
   completedAt: string | null;
   items: ItemProgressData[];
 }
+/** Optional snapshot hints. contentVersion requires courseId at the endpoint.
+ * Learning still checks the current enrollment before returning any data. */
+export interface LearningContentQuery {
+  courseId?: Uuid;
+  contentVersion?: number;
+}
 export interface CompleteLessonRequest {
   completed: true;
   contentVersion: number;

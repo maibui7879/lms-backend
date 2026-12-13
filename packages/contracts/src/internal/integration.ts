@@ -39,6 +39,9 @@ export type CourseContentReference = CourseContentReferenceBase &
     | { placement: 'LESSON'; lessonId: Uuid; learningItemId: Uuid }
     | { placement: 'SECTION_END'; lessonId: null; learningItemId: null }
   );
+export interface CourseStructuresRequest {
+  snapshots: CourseContentReferenceQuery[];
+}
 export interface CourseLearningStructure {
   outline: CourseOutlineData;
   completionPolicy: CourseCompletionPolicy;
