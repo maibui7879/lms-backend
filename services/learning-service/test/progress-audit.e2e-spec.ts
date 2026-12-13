@@ -21,6 +21,7 @@ import { LearningResumeRepository } from '../src/modules/progress/repositories/l
 import { CourseItemMigrationsRepository } from '../src/modules/progress/repositories/course-item-migrations.repository';
 import providers from './fixtures/learning-providers.mock.json';
 import { LearningDatabase } from '../src/database/learning-database';
+import * as dashboardEvidence from '../src/database/dashboard-evidence';
 import { LearningResume } from '../src/modules/progress/entities/learning-resume.entity';
 import { ItemCompletion as ItemCompletionEntity } from '../src/modules/progress/entities/item-completion.entity';
 import { LessonCompletion as LessonCompletionEntity } from '../src/modules/progress/entities/lesson-completion.entity';
@@ -89,6 +90,7 @@ describe('PRG boundary cases through the NestJS APIs', () => {
           if (userId === enrollment.userId) yield { enrollment, course };
         },
         structure: () => Promise.resolve(structure),
+        structures: () => Promise.resolve([structure]),
       })
       .overrideProvider(ItemCompletionsRepository)
       .useValue({
@@ -131,6 +133,7 @@ describe('PRG boundary cases through the NestJS APIs', () => {
       .useValue({ list: () => Promise.resolve([]) })
       .overrideProvider(LearningDatabase)
       .useValue({
+        run: (read: (db: unknown) => Promise<unknown>) => read({ manager: {} }),
         readSnapshot: (
           read: (manager: unknown, asOf: number) => Promise<unknown>,
         ) =>
@@ -165,6 +168,26 @@ describe('PRG boundary cases through the NestJS APIs', () => {
   });
 
   beforeEach(() => {
+    jest
+      .spyOn(dashboardEvidence, 'readDashboardEvidence')
+      .mockImplementation(async (_, enrollments) =>
+        enrollments.map((entry) => ({
+          enrollment: entry,
+          items: records,
+          lessons: finished,
+          attempts,
+          migrations: [],
+          skills: [],
+          checkpoint: checkpoint
+            ? {
+                ...checkpoint,
+                enrollmentId: entry.enrollmentId,
+                enrolledAt: new Date(entry.enrolledAt),
+                updatedAt: new Date(checkpoint.updatedAt),
+              }
+            : null,
+        })),
+      );
     structure = structuredClone(original);
     records = [];
     finished = [];
@@ -173,6 +196,7 @@ describe('PRG boundary cases through the NestJS APIs', () => {
   });
 
   afterAll(async () => {
+    jest.restoreAllMocks();
     await app?.close();
     process.env = previousEnv;
   });
@@ -284,9 +308,14 @@ describe('PRG boundary cases through the NestJS APIs', () => {
       totalRequiredLessons: 2,
       lessonProgressPercent: 50,
     });
-    expect(
-      (await get(`${base}/chapters/access`).expect(200)).body.data.chapters[0],
-    ).toMatchObject({
+    const access = (await get(`${base}/chapters/access`).expect(200)).body.data;
+    const path = '/api/v1/learning/me/dashboard';
+    const plain = (await get(path).expect(200)).body.data;
+    expect(plain.courses[0]).not.toHaveProperty('chapterAccess');
+    const expanded = await get(path + '?includeChapters=true').expect(200);
+    const data = parseContract('LearningDashboardData', expanded.body.data);
+    expect(data.courses[0].chapterAccess).toEqual(access);
+    expect(access.chapters[0]).toMatchObject({
       completedLessons: 2,
       totalLessons: 2,
       progressPercent: 100,

@@ -234,6 +234,7 @@ describe('Learning progress (e2e)', () => {
           if (userId === enrollment.userId) yield enrollment;
         },
         structure: () => Promise.resolve(structure),
+        structures: () => Promise.resolve([structure]),
       })
       .overrideProvider(ItemCompletionsRepository)
       .useValue({

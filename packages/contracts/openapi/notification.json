@@ -7091,6 +7091,9 @@
               }
             ]
           },
+          "chapterAccess": {
+            "$ref": "#/components/schemas/CourseChapterAccessData"
+          },
           "certificateEnabled": {
             "anyOf": [
               {
@@ -7244,6 +7247,24 @@
           "recentQuizzes",
           "updatedAt"
         ],
+        "additionalProperties": false
+      },
+      "LearningDashboardQuery": {
+        "type": "object",
+        "properties": {
+          "includeChapters": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          }
+        },
         "additionalProperties": false
       },
       "LearningItemAttachment": {

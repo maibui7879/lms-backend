@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Headers,
+  Query,
   Res,
   UseFilters,
   UseGuards,
@@ -34,6 +35,7 @@ export class DashboardController {
     @CurrentUser() user: AuthUser,
     @Headers('authorization') authorization: string,
     @Res({ passthrough: true }) response: Response,
+    @Query('includeChapters') includeChapters?: string,
   ): Promise<ApiResponse<LearningDashboardData>> {
     if (user.status !== 'ACTIVE')
       throw apiError('FORBIDDEN', 'An active account is required');
@@ -55,6 +57,7 @@ export class DashboardController {
     const entries = await this.progress.dashboardCoursesBatch(
       enrolled,
       context,
+      includeChapters === 'true',
     );
     const courses = entries.map((entry) => entry.course);
     const recentQuizzes = entries.flatMap((entry) => entry.recentQuizzes);

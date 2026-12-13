@@ -154,6 +154,40 @@ suite(
       await source.runMigrations();
       course = await listen((req, res) => {
         const url = new URL(req.url ?? '/', 'http://localhost');
+        if (
+          url.pathname === '/api/v1/internal/courses/structures' &&
+          req.method === 'POST'
+        ) {
+          if (req.headers.authorization !== `Bearer ${courseServiceToken}`)
+            return res.writeHead(401).end();
+          let body = '';
+          req.setEncoding('utf8').on('data', (chunk: string) => {
+            body += chunk;
+          });
+          req.on('end', () => {
+            const { snapshots } = parseContract(
+              'CourseStructuresRequest',
+              JSON.parse(body),
+            );
+            if (
+              !oldSnapshotAvailable ||
+              snapshots.length !== 1 ||
+              snapshots[0]?.courseId !== courseId ||
+              snapshots[0]?.contentVersion !== contentVersion
+            )
+              return res.writeHead(409).end();
+            json(res, [
+              {
+                ...structure,
+                outline: {
+                  ...structure.outline,
+                  contentVersion: outlineVersion,
+                },
+              },
+            ]);
+          });
+          return;
+        }
         if (url.pathname === `/api/v1/internal/courses/${courseId}/structure`) {
           if (req.headers.authorization !== `Bearer ${courseServiceToken}`)
             return res.writeHead(401).end();

@@ -1406,6 +1406,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     access: 'AUTHENTICATED',
     description:
       'Lấy dashboard học tập của user, gồm các course đang học, tiến độ và hoạt động gần đây.',
+    query: 'LearningDashboardQuery',
     response: 'LearningDashboardData',
     success: 200,
   },

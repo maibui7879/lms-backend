@@ -126,6 +126,7 @@ export interface SchemaTypes {
   LearningContentQuery: Contracts.LearningContentQuery;
   LearningDashboardCourse: Contracts.LearningDashboardCourse;
   LearningDashboardData: Contracts.LearningDashboardData;
+  LearningDashboardQuery: Contracts.LearningDashboardQuery;
   LearningItemAttachment: Contracts.LearningItemAttachment;
   LearningItemContent: Contracts.LearningItemContent;
   LearningItemData: Contracts.LearningItemData;

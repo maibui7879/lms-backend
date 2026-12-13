@@ -112,6 +112,7 @@ export interface LearningDashboardCourse extends CourseProgressData {
   title: string;
   lastActivityAt: string;
   nextStep: LearningNextStep | null;
+  chapterAccess?: CourseChapterAccessData;
 }
 
 export interface LearningRecentQuiz {
@@ -124,6 +125,9 @@ export interface LearningRecentQuiz {
   gradedAt: string;
 }
 
+export interface LearningDashboardQuery {
+  includeChapters?: boolean;
+}
 export interface LearningDashboardData {
   courses: LearningDashboardCourse[];
   recentQuizzes: LearningRecentQuiz[];

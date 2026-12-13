@@ -891,6 +891,7 @@ export class ProgressService {
   async dashboardCoursesBatch(
     entries: { enrollment: EnrollmentSnapshotData; title: string }[],
     context: CourseRequestContext,
+    includeChapters = false,
   ) {
     if (!entries.length) return [];
     const [structures, rows] = await Promise.all([
@@ -927,6 +928,7 @@ export class ProgressService {
           entries[index]!.title,
           result,
           checkpoint,
+          includeChapters,
         );
       },
     );
@@ -940,9 +942,11 @@ export class ProgressService {
       evidence,
       progress,
       completedLessons,
+      chapterAccess,
       lessonCompletions,
     }: Awaited<ReturnType<ProgressService['readCourseProgress']>>,
     checkpoint: LearningResume | null,
+    includeChapters = false,
   ) {
     const allDone =
       progress.status === 'COMPLETED' &&
@@ -954,7 +958,19 @@ export class ProgressService {
       this.latestLearningActivity(evidence, lessonCompletions, checkpoint) ??
       new Date(enrollment.enrolledAt).toISOString();
     return {
-      course: { ...progress, title, lastActivityAt, nextStep },
+      course: {
+        ...progress,
+        title,
+        lastActivityAt,
+        nextStep,
+        ...(includeChapters && {
+          chapterAccess: this.chapterSummary(
+            enrollment,
+            chapterAccess,
+            completedLessons,
+          ),
+        }),
+      },
       recentQuizzes: evidence.attempts
         .filter(({ result }) => result.quizType === 'GRADED')
         .map(({ result }) => recentQuiz(result))
@@ -1138,6 +1154,7 @@ export class ProgressService {
       progress,
       completedLessons,
       finishedLessons,
+      chapterAccess,
       lessonCompletions,
     };
   }
@@ -1148,16 +1165,29 @@ export class ProgressService {
   ): Promise<CourseChapterAccessData> {
     for await (const enrollment of this.course.enrollments(context)) {
       if (enrollment.courseId !== courseId) continue;
-      const structure = await this.getStructure(enrollment, context);
-      const completedLessons = await this.lessonCompletions.list(enrollment);
-      const evidence = await this.getEvidence(enrollment, structure);
-      const allLessons = this.orderedLessons(structure).map(
-        ({ lesson }) => lesson,
+      // The batch endpoint reads the pinned outline and policy in one DB snapshot.
+      const [[snapshot], migrations, completedLessons, items, attempts] =
+        await Promise.all([
+          this.course.structures([enrollment], context),
+          this.migrations.list(enrollment.courseId),
+          this.lessonCompletions.list(enrollment),
+          this.completions.list(enrollment),
+          this.assessments.list(enrollment),
+        ]);
+      if (!snapshot || !this.matchesVersion(enrollment, snapshot))
+        throw apiError(
+          'CONTENT_VERSION_MISMATCH',
+          'The enrolled course version is unavailable',
+        );
+      const structure = applyItemMigrations(snapshot, enrollment, migrations);
+      const evidence = progressEvidence(structure, items, attempts);
+      const allLessons = new Map(
+        this.orderedLessons(structure).map(({ lesson }) => [lesson.id, lesson]),
       );
       const completedLessonIds = new Set(
         completedLessons
           .filter(({ lessonId, completedAt, migrationCount }) => {
-            const lesson = allLessons.find(({ id }) => id === lessonId);
+            const lesson = allLessons.get(lessonId);
             return (
               lesson &&
               lessonCompletionValid(
@@ -1170,28 +1200,38 @@ export class ProgressService {
           })
           .map(({ lessonId }) => lessonId),
       );
-      return {
-        courseId,
-        contentVersion: enrollment.contentVersion,
-        chapters: this.chapterAccess(structure, evidence).map(
-          ({ lessons, ...access }) => {
-            const totalLessons = lessons.length;
-            const completedLessons = lessons.filter(({ id }) =>
-              completedLessonIds.has(id),
-            ).length;
-            return {
-              ...access,
-              completedLessons,
-              totalLessons,
-              progressPercent: totalLessons
-                ? (completedLessons / totalLessons) * 100
-                : 0,
-            };
-          },
-        ),
-      };
+      return this.chapterSummary(
+        enrollment,
+        this.chapterAccess(structure, evidence),
+        completedLessonIds,
+      );
     }
     throw apiError('ENROLLMENT_REQUIRED', 'Course access is required');
+  }
+
+  private chapterSummary(
+    enrollment: EnrollmentSnapshotData,
+    chapters: ReturnType<ProgressService['chapterAccess']>,
+    completedLessonIds: Set<string>,
+  ): CourseChapterAccessData {
+    return {
+      courseId: enrollment.courseId,
+      contentVersion: enrollment.contentVersion,
+      chapters: chapters.map(({ lessons, ...access }) => {
+        const totalLessons = lessons.length;
+        const completedLessons = lessons.filter(({ id }) =>
+          completedLessonIds.has(id),
+        ).length;
+        return {
+          ...access,
+          completedLessons,
+          totalLessons,
+          progressPercent: totalLessons
+            ? (completedLessons / totalLessons) * 100
+            : 0,
+        };
+      }),
+    };
   }
 
   async completeItem(
