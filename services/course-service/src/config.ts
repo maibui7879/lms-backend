@@ -126,6 +126,10 @@ export function databaseOptions(
     logging: false,
     // Reuse one established PostgreSQL connection across gaps between page views.
     // Additional connections still expire after idle bursts.
-    extra: { connectionTimeoutMillis: 10000, min: 1, idleTimeoutMillis: 30000 },
+    extra: {
+      connectionTimeoutMillis: 10000,
+      min: 1,
+      idleTimeoutMillis: 120000,
+    },
   };
 }

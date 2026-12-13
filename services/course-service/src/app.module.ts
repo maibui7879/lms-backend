@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import type { OnApplicationBootstrap } from '@nestjs/common';
 import { Module } from '@nestjs/common';
 import { CourseReportsModule } from './modules/course-reports/course-reports.module';
 import { ModerationModule } from './modules/moderation/moderation.module';
@@ -59,7 +61,18 @@ import { RevisionMetadataModule } from './modules/revision-metadata/revision-met
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
   ],
 })
-export class AppModule implements NestModule {
+export class AppModule implements NestModule, OnApplicationBootstrap {
+  constructor(private readonly database: DataSource) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    if (process.env.NODE_ENV !== 'production') return;
+    // A single page fans out to concurrent reads. Warm existing pool capacity
+    // once, without raising the pool limit or making readiness depend on it.
+    await Promise.allSettled(
+      Array.from({ length: 3 }, () => this.database.query('SELECT 1')),
+    );
+  }
+
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply(requestContext).forRoutes('*');
   }
