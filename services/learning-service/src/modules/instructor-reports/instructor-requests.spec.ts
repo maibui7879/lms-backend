@@ -28,12 +28,12 @@ it('INS shares only matching active reads and releases the result immediately', 
     reports.list('a', page, { ...context, authorization: 'Bearer session-b' }),
     reports.list('a', page, { ...context, userId: 'different' }),
     reports.list('b', page, context),
-    reports.list('a', { ...page, page: 2 }, context),
+    reports.list('a', { ...page, page: 6 }, context),
     reports.list('a', { ...page, limit: 100 }, context),
   ]);
-  expect(learnerPage).toHaveBeenCalledTimes(6);
+  expect(learnerPage).toHaveBeenCalledTimes(5);
   await reports.list('a', page, context);
-  expect(learnerPage).toHaveBeenCalledTimes(7);
+  expect(learnerPage).toHaveBeenCalledTimes(6);
 });
 it('INS allows retry after a failed shared request', async () => {
   const { reports, learnerPage } = setup();
@@ -43,4 +43,68 @@ it('INS allows retry after a failed shared request', async () => {
   expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
   await expect(read()).resolves.toMatchObject({ total: 0 });
   expect(learnerPage).toHaveBeenCalledTimes(2);
+});
+
+it('INS computes the overview once and keeps earlier enrollment versions separate', async () => {
+  const structure = jest.fn(async () => 'published');
+  const course = {
+    getCourse: async () => ({
+      instructorId: context.userId,
+      status: 'PUBLISHED',
+      contentVersion: 2,
+    }),
+    structure,
+    learnerPage: async (
+      _id: string,
+      _ctx: unknown,
+      { page }: { page: number },
+    ) => ({
+      items:
+        page === 1
+          ? [1, 2].map((contentVersion) => ({
+              userId: String(contentVersion),
+              enrollment: { courseId: 'a', contentVersion },
+            }))
+          : [],
+      total: 2,
+    }),
+  };
+  const reportStructures = jest.fn(async () => ['old']);
+  const reportingProgressBatch = jest.fn(
+    async (
+      _entries: unknown,
+      _ctx: unknown,
+      versions: Map<string, Promise<string>>,
+    ) => {
+      expect(await versions.get('a:1')).toBe('old');
+      expect(await versions.get('a:2')).toBe('published');
+      return [0, 100].map((lessonProgressPercent) => ({
+        progress: {
+          lessonProgressPercent,
+          status: lessonProgressPercent ? 'COMPLETED' : 'NOT_STARTED',
+        },
+        finishedLessons: [],
+        evidence: { attempts: [] },
+      }));
+    },
+  );
+  const reports = new InstructorReportsService(
+    course as unknown as CourseClient,
+    { reportStructures, reportingProgressBatch } as unknown as ProgressService,
+    {} as MasteryService,
+    {} as LearningDatabase,
+  );
+  const result = await reports.overview('a', {}, context);
+  expect(result.statistics).toMatchObject({
+    enrolledCount: 2,
+    completedCount: 1,
+    averageProgressPercent: 50,
+  });
+  expect(result.analytics.enrolledCount).toBe(2);
+  expect(result.learners.items).toHaveLength(2);
+  expect(reportingProgressBatch).toHaveBeenCalledTimes(1);
+  expect(reportStructures).toHaveBeenCalledWith(
+    [{ courseId: 'a', contentVersion: 1 }],
+    context,
+  );
 });

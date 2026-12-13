@@ -1,4 +1,5 @@
 import { mapConcurrent } from '../../common/map-concurrent';
+import { createHash } from 'node:crypto';
 import { enqueueNotification } from '../notifications/enqueue-notification';
 import { Injectable } from '@nestjs/common';
 import type {
@@ -25,7 +26,7 @@ import type { EntityManager } from 'typeorm';
 import { apiError } from '../../common/api-error';
 import { lockCourseMigration } from '../../database/course-migration-lock';
 import { LearningDatabase } from '../../database/learning-database';
-import { readReportEvidence } from '../../database/report-evidence';
+import { readInstructorEvidence } from '../../database/instructor-evidence';
 import { readDashboardEvidence } from '../../database/dashboard-evidence';
 import { CourseClient } from '../../integrations/course.client';
 import type { CourseRequestContext } from '../../integrations/course.client';
@@ -522,17 +523,60 @@ export class ProgressService {
     return enrollments.map((e) => snapshots.get(keyOf(e))!);
   }
 
+  private readonly reportEvidenceReads = new Map<
+    string,
+    Promise<{
+      asOf: number;
+      rows: Awaited<ReturnType<typeof readInstructorEvidence>>['rows'];
+      snapshots: CourseLearningStructure[];
+    }>
+  >();
+
+  reportingEvidenceBatch(
+    enrollments: EnrollmentSnapshotData[],
+    context: CourseRequestContext,
+    structures?: Map<string, Promise<CourseLearningStructure>>,
+  ) {
+    const key = createHash('sha256')
+      .update(
+        JSON.stringify([context.authorization, context.userId, enrollments]),
+      )
+      .digest('hex');
+    const active = this.reportEvidenceReads.get(key);
+    if (active) return active;
+    const read = Promise.all([
+      structures
+        ? Promise.all(
+            enrollments.map(
+              (e) =>
+                structures.get(e.courseId + ':' + e.contentVersion) ??
+                this.course.structure(e, context),
+            ),
+          )
+        : this.reportStructures(enrollments, context),
+      enrollments.length
+        ? this.database.run((db) =>
+            readInstructorEvidence(db.manager, enrollments),
+          )
+        : Promise.resolve({ asOf: Date.now(), rows: [] }),
+    ])
+      .then(([snapshots, data]) => ({ snapshots, ...data }))
+      .finally(() => this.reportEvidenceReads.delete(key));
+    this.reportEvidenceReads.set(key, read);
+    return read;
+  }
+
   async reportingProgressBatch(
     enrollments: EnrollmentSnapshotData[],
     context: CourseRequestContext,
+    structures?: Map<string, Promise<CourseLearningStructure>>,
   ) {
     if (!enrollments.length) return [];
-    const [snapshots, rows] = await Promise.all([
-      this.reportStructures(enrollments, context),
-      this.database.readSnapshot((manager, asOf) =>
-        readReportEvidence(manager, enrollments, asOf, 'progress'),
-      ),
-    ]);
+    const { snapshots, rows } = await this.reportingEvidenceBatch(
+      enrollments,
+      context,
+      structures,
+    );
     return rows.map(
       ({ enrollment, migrations, attempts, items, lessons }, index) => {
         const structure = applyItemMigrations(
