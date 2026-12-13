@@ -28,29 +28,40 @@ describe('PRG-05 batched dashboard evidence', () => {
     };
   }
   function manager(checkpoints: LearningResume[]) {
-    const find = jest.fn(async () =>
-      checkpoints.toSorted(
-        (a, b) => b.enrolledAt.getTime() - a.enrolledAt.getTime(),
-      ),
-    );
-    const getRepository = jest.fn((entity: unknown) =>
-      entity === LearningResume
-        ? { find }
-        : { find: async () => [], findBy: async () => [] },
-    );
-    return {
-      reader: { getRepository } as unknown as EntityManager,
-      getRepository,
-      find,
+    const query = jest.fn(async () => [
+      {
+        as_of: new Date(asOf),
+        migrations: [],
+        attempts: [],
+        items: [],
+        lessons: [],
+        skills: [],
+        checkpoints: checkpoints.toSorted(
+          (a, b) => b.enrolledAt.getTime() - a.enrolledAt.getTime(),
+        ),
+      },
+    ]);
+    const connection = {
+      getMetadata: () => ({
+        create: () => ({}),
+        columns: Object.keys(checkpoint()).map((key) => ({
+          databaseName: key,
+          setEntityValue: (obj: Record<string, unknown>, value: unknown) => {
+            obj[key] = value;
+          },
+        })),
+      }),
+      driver: { prepareHydratedValue: (value: unknown) => value },
     };
+    return { reader: { query, connection } as unknown as EntityManager, query };
   }
   it('does no DB reads when there are no enrollments', async () => {
-    const { reader, getRepository } = manager([]);
-    expect(await readDashboardEvidence(reader, [], asOf)).toEqual([]);
-    expect(getRepository).not.toHaveBeenCalled();
+    const { reader, query } = manager([]);
+    expect(await readDashboardEvidence(reader, [])).toEqual([]);
+    expect(query).not.toHaveBeenCalled();
   });
-  it('uses five evidence reads for 105 courses rather than five per course', async () => {
-    const { reader, getRepository } = manager([]);
+  it('uses one PostgreSQL statement for 105 courses', async () => {
+    const { reader, query } = manager([]);
     const rows = await readDashboardEvidence(
       reader,
       Array.from({ length: 105 }, (_, i) => ({
@@ -58,29 +69,34 @@ describe('PRG-05 batched dashboard evidence', () => {
         courseId: `course-${i}`,
         enrollmentId: `enrollment-${i}`,
       })),
-      asOf,
     );
     expect(rows).toHaveLength(105);
-    expect(getRepository).toHaveBeenCalledTimes(5);
+    expect(query).toHaveBeenCalledTimes(1);
   });
   it('prefers the current enrollment checkpoint over a valid legacy checkpoint', async () => {
     const current = checkpoint({ revision: 3 });
-    const { reader, find } = manager([
+    const { reader, query } = manager([
       checkpoint({ enrolledAt: new Date(legacyEnrollmentStart) }),
       current,
     ]);
-    const [row] = await readDashboardEvidence(reader, [enrollment], asOf);
-    expect(row!.checkpoint).toBe(current);
-    expect(find).toHaveBeenCalledWith(
-      expect.objectContaining({ order: { enrolledAt: 'DESC' } }),
+    const [row] = await readDashboardEvidence(reader, [enrollment]);
+    expect(row!.checkpoint).toEqual(current);
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('ORDER BY r.enrolled_at DESC'),
+      [
+        [enrollment.courseId],
+        [enrollment.userId],
+        [enrollment.enrollmentId],
+        false,
+      ],
     );
   });
   it('retains an eligible legacy checkpoint if no current checkpoint exists', async () => {
     const legacy = checkpoint({ enrolledAt: new Date(legacyEnrollmentStart) });
     const { reader } = manager([legacy]);
     expect(
-      (await readDashboardEvidence(reader, [enrollment], asOf))[0]!.checkpoint,
-    ).toBe(legacy);
+      (await readDashboardEvidence(reader, [enrollment]))[0]!.checkpoint,
+    ).toEqual(legacy);
   });
   it.each([
     'other enrollment',
@@ -100,7 +116,7 @@ describe('PRG-05 batched dashboard evidence', () => {
     if (kind === 'future') invalid.updatedAt = new Date('2027-01-01');
     const { reader } = manager([invalid]);
     expect(
-      (await readDashboardEvidence(reader, [enrollment], asOf))[0]!.checkpoint,
+      (await readDashboardEvidence(reader, [enrollment]))[0]!.checkpoint,
     ).toBeNull();
   });
 });

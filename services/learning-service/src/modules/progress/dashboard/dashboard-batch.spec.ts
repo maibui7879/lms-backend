@@ -44,16 +44,23 @@ describe('PRG-05 dashboard batch contract and bounded work', () => {
       structure: jest.fn(async (_input: typeof enrollment) => structure),
     };
     const manager = {
-      getRepository: jest.fn(() => ({
-        find: jest.fn(async () => []),
-        findBy: jest.fn(async () => []),
-      })),
+      query: jest.fn(async () => [
+        {
+          as_of: new Date('2026-12-02T00:00:00Z'),
+          migrations: [],
+          attempts: [],
+          items: [],
+          lessons: [],
+          skills: [],
+          checkpoints: [],
+        },
+      ]),
+      connection: { getMetadata: () => ({ columns: [] }) },
     } as unknown as EntityManager;
     const database = {
-      readSnapshot: jest.fn(
-        async (
-          read: (manager: EntityManager, asOf: number) => Promise<unknown>,
-        ) => read(manager, Date.parse('2026-12-02T00:00:00Z')),
+      run: jest.fn(
+        async (read: (db: { manager: EntityManager }) => Promise<unknown>) =>
+          read({ manager }),
       ),
     };
     const progress = new ProgressService(
@@ -78,13 +85,13 @@ describe('PRG-05 dashboard batch contract and bounded work', () => {
     expect(actual).toEqual([expected]);
     expect(actual[0]!.course.contentVersion).toBe(enrollment.contentVersion);
     expect(course.structure).toHaveBeenLastCalledWith(enrollment, context);
-    expect(database.readSnapshot).toHaveBeenCalledTimes(1);
+    expect(database.run).toHaveBeenCalledTimes(1);
   });
   it('skips Course and PostgreSQL for an empty dashboard', async () => {
     const { progress, course, database } = setup();
     expect(await progress.dashboardCoursesBatch([], context)).toEqual([]);
     expect(course.structure).not.toHaveBeenCalled();
-    expect(database.readSnapshot).not.toHaveBeenCalled();
+    expect(database.run).not.toHaveBeenCalled();
   });
   const entries = (length: number) =>
     Array.from({ length }, (_, i) => ({
@@ -107,7 +114,7 @@ describe('PRG-05 dashboard batch contract and bounded work', () => {
     expect(course.structures.mock.calls.map(([items]) => items.length)).toEqual(
       [11, 2],
     );
-    expect(database.readSnapshot).toHaveBeenCalledTimes(3);
+    expect(database.run).toHaveBeenCalledTimes(3);
   });
   it('bounds batches at 20 snapshots and four parallel requests', async () => {
     const { progress, course } = setup();
@@ -153,7 +160,7 @@ describe('PRG-05 dashboard batch contract and bounded work', () => {
     ).rejects.toMatchObject({
       response: { code: 'CONTENT_VERSION_MISMATCH' },
     });
-    expect(database.readSnapshot).toHaveBeenCalledTimes(1);
+    expect(database.run).toHaveBeenCalledTimes(1);
   });
   it('propagates upstream failure instead of returning a partial dashboard', async () => {
     const { progress, course, database } = setup();
@@ -161,7 +168,7 @@ describe('PRG-05 dashboard batch contract and bounded work', () => {
     await expect(
       progress.dashboardCoursesBatch([entry], context),
     ).rejects.toThrow('Course unavailable');
-    expect(database.readSnapshot).toHaveBeenCalledTimes(1);
+    expect(database.run).toHaveBeenCalledTimes(1);
   });
 
   it('shares only the pinned structure and rereads evidence on every call', async () => {
@@ -171,7 +178,7 @@ describe('PRG-05 dashboard batch contract and bounded work', () => {
     expect(result[1]).toEqual(result[0]);
     await read();
     expect(course.structure).toHaveBeenCalledTimes(1);
-    expect(database.readSnapshot).toHaveBeenCalledTimes(4);
+    expect(database.run).toHaveBeenCalledTimes(4);
     await expect(
       progress.dashboardCoursesBatch(
         [

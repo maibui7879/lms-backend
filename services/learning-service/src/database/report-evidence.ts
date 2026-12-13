@@ -51,6 +51,32 @@ export async function readReportEvidence(
           .getRepository(CourseSkill)
           .findBy({ courseId: In(courseIds) })
       : [];
+  return scopeReportEvidence(enrollments, asOf, {
+    migrations,
+    attempts,
+    items,
+    lessons,
+    skills,
+  });
+}
+
+export function scopeReportEvidence(
+  enrollments: EnrollmentSnapshotData[],
+  asOf: number,
+  {
+    migrations,
+    attempts,
+    items,
+    lessons,
+    skills,
+  }: {
+    migrations: CourseItemMigration[];
+    attempts: AssessmentAttempt[];
+    items: ItemCompletion[];
+    lessons: LessonCompletion[];
+    skills: CourseSkill[];
+  },
+) {
   const legacyTime = Date.parse(legacyEnrollmentStart);
   function scoped<
     T extends {

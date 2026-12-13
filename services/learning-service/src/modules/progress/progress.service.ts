@@ -841,11 +841,10 @@ export class ProgressService {
         entries.map((e) => e.enrollment),
         context,
       ),
-      this.database.readSnapshot((manager, asOf) =>
+      this.database.run((db) =>
         readDashboardEvidence(
-          manager,
+          db.manager,
           entries.map((e) => e.enrollment),
-          asOf,
         ),
       ),
     ]);
