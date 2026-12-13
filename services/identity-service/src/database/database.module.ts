@@ -4,6 +4,8 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+const warmConnections = 4;
+
 @Module({
   imports: [
     ConfigModule,
@@ -20,7 +22,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
           autoLoadEntities: true,
           synchronize: false,
           ssl: isLocal ? false : { rejectUnauthorized: false },
-          extra: { min: 1, idleTimeoutMillis: 120000 },
+          extra: {
+            min: process.env.NODE_ENV === 'production' ? warmConnections : 1,
+            idleTimeoutMillis: 120000,
+          },
           retryAttempts: 5,
           retryDelay: 2000,
         };
@@ -36,7 +41,9 @@ export class DatabaseModule implements OnApplicationBootstrap {
     // A single page fans out to concurrent reads. Warm existing pool capacity
     // once, without raising the pool limit or making readiness depend on it.
     await Promise.allSettled(
-      Array.from({ length: 4 }, () => this.database.query('SELECT 1')),
+      Array.from({ length: warmConnections }, () =>
+        this.database.query('SELECT 1'),
+      ),
     );
   }
 }
