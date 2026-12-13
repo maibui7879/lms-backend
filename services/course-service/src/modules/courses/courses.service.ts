@@ -410,24 +410,75 @@ export class CoursesService {
     );
   }
 
+  // INS requests both leading pages concurrently. Share only an in-flight
+  // query for the same owner and course, never cache a completed roster.
+  private readonly rosterReads = new Map<
+    string,
+    Promise<PageData<CourseLearnerData>>
+  >();
+
   async listLearners(
     id: string,
     query: PageQuery,
     user: AuthUser,
   ): Promise<PageData<CourseLearnerData>> {
     this.requireInstructor(user);
-    const course = await this.repository.findOneBy({ id });
-    if (!course) throw new NotFoundException('Course not found');
-    if (course.instructorId !== user.id)
-      throw new ForbiddenException('Course ownership required');
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const [rows, total] = await this.enrollments.findAndCount({
-      where: { courseId: id, status: In(['ACTIVE', 'COMPLETED']) },
-      order: { enrolledAt: 'DESC', id: 'ASC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    if (limit !== 100 || page > 2)
+      return this.readLearnerPage(id, page, limit, user);
+
+    const key = JSON.stringify([user.id, id]);
+    let pending = this.rosterReads.get(key);
+    if (!pending) {
+      pending = this.readLearnerPage(id, 1, 2 * limit, user).finally(() =>
+        this.rosterReads.delete(key),
+      );
+      this.rosterReads.set(key, pending);
+    }
+    const { items, total } = await pending;
+    return {
+      items: items.slice((page - 1) * limit, page * limit),
+      total,
+      page,
+      limit,
+    };
+  }
+
+  private async readLearnerPage(
+    id: string,
+    page: number,
+    limit: number,
+    user: AuthUser,
+  ): Promise<PageData<CourseLearnerData>> {
+    // Authorize, count and page in the same snapshot. The left join preserves
+    // ownership and the total even when the requested page has no learners.
+    const records = await this.enrollments.query<
+      (Enrollment & { instructorId: string; total: number })[]
+    >(
+      `
+      WITH roster AS MATERIALIZED (
+        SELECT e.id, e."courseId", e."userId", e.status, e."enrolledAt", e."contentVersion"
+        FROM enrollments e
+        JOIN courses c ON c.id = e."courseId"
+        WHERE c.id = $1 AND c."instructorId" = $2 AND e.status IN ('ACTIVE', 'COMPLETED')
+      )
+      SELECT c."instructorId", (SELECT count(*)::int FROM roster) AS total, r.*
+      FROM courses c
+      LEFT JOIN (
+        SELECT * FROM roster ORDER BY "enrolledAt" DESC, id ASC LIMIT $3 OFFSET $4
+      ) r ON true
+      WHERE c.id = $1
+      ORDER BY r."enrolledAt" DESC, r.id ASC
+      `,
+      [id, user.id, limit, (page - 1) * limit],
+    );
+    const first = records[0];
+    if (!first) throw new NotFoundException('Course not found');
+    if (first.instructorId !== user.id)
+      throw new ForbiddenException('Course ownership required');
+    const rows = first.id ? records : [];
+    const total = first.total;
     return {
       items: rows.map((enrollment) => ({
         userId: enrollment.userId,

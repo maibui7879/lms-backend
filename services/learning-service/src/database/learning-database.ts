@@ -75,6 +75,8 @@ export function createLearningDataSource(url: string | undefined): DataSource {
     ],
     synchronize: false,
     connectTimeoutMS: 5000,
+    // Keep one established connection between reports, releasing burst capacity.
+    extra: { min: 1, idleTimeoutMillis: 30000 },
   });
 }
 

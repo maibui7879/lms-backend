@@ -121,7 +121,7 @@ export class InstructorReportsService {
     const current = this.course.getCourse(courseId, context);
     const [course, cohort] = await Promise.all([
       current,
-      this.rosterRows(courseId, context, current),
+      this.rosterRows(courseId, context),
     ]);
     if (
       course.status !== 'PUBLISHED' ||
@@ -179,7 +179,9 @@ export class InstructorReportsService {
     for await (const learner of this.readRoster(courseId, context)) {
       if (learner.userId !== userId) continue;
       const { enrollment } = learner;
-      const snapshot = this.course.structure(enrollment, context);
+      const snapshot = this.progress
+        .reportStructures([enrollment], context)
+        .then(([row]) => row!);
       const { progress, ...detail } = await this.progress.reportingDetail(
         enrollment,
         snapshot,
@@ -416,11 +418,7 @@ export class InstructorReportsService {
       structures: Map<string, Promise<CourseLearningStructure>>;
     }>
   >();
-  private rosterRows(
-    courseId: string,
-    context: CourseRequestContext,
-    current?: ReturnType<CourseClient['getCourse']>,
-  ) {
+  private rosterRows(courseId: string, context: CourseRequestContext) {
     const key = createHash('sha256')
       .update(JSON.stringify([courseId, context.userId, context.authorization]))
       .digest('hex');
@@ -429,31 +427,9 @@ export class InstructorReportsService {
     const read = (async () => {
       const rows: CourseLearnerData[] = [];
       const structures = new Map<string, Promise<CourseLearningStructure>>();
-      // Start the published version while Course is still paging the roster.
-      // Only an exact enrollment version can consume this request.
-      let waitingForRoster = true;
-      void current?.then(
-        (course) => {
-          const key = courseId + ':' + course.contentVersion;
-          if (
-            !waitingForRoster ||
-            course.status !== 'PUBLISHED' ||
-            course.moderationStatus === 'SUSPENDED' ||
-            course.instructorId !== context.userId ||
-            structures.has(key)
-          )
-            return;
-          const request = this.course.structure(
-            { courseId, contentVersion: course.contentVersion },
-            context,
-          );
-          structures.set(key, request);
-          void request.catch(() => {});
-        },
-        () => {},
-      );
+      // Read only versions present in the authorized roster. The batch query
+      // runs alongside Learning evidence without competing for the roster connection.
       const preload = (items: CourseLearnerData[]) => {
-        waitingForRoster = false;
         const missing = [
           ...new Map(
             items.map(

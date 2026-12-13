@@ -19,8 +19,11 @@ const context = {
 const enrollment = providers.course.enrollment as EnrollmentSnapshotData;
 function setup() {
   const course = {
-    structure: jest.fn(
-      async () => providers.course.structure as CourseLearningStructure,
+    structures: jest.fn(async (versions: { contentVersion: number }[]) =>
+      versions.map(({ contentVersion }) => ({
+        ...(providers.course.structure as CourseLearningStructure),
+        outline: { ...providers.course.structure.outline, contentVersion },
+      })),
     ),
   };
   const database = {
@@ -38,9 +41,34 @@ function setup() {
     {} as Args[5],
     database as unknown as LearningDatabase,
   );
-  return { progress, database };
+  return { progress, database, course };
 }
 afterEach(() => jest.resetAllMocks());
+
+it('INS batches distinct pinned versions and restores the original roster order', async () => {
+  const { progress, course } = setup();
+  const versions = Array.from({ length: 105 }, (_, i) => ({
+    courseId: enrollment.courseId,
+    contentVersion: (i % 21) + 1,
+  }));
+  const rows = await progress.reportStructures(versions, context);
+  expect(course.structures.mock.calls.map(([batch]) => batch.length)).toEqual([
+    20, 1,
+  ]);
+  expect(rows.map((r) => r.outline.contentVersion)).toEqual(
+    versions.map((e) => e.contentVersion),
+  );
+});
+
+it('INS retries a failed structure batch without retaining a rejected promise', async () => {
+  const { progress, course } = setup();
+  course.structures.mockRejectedValueOnce(new Error('Course unavailable'));
+  const read = () =>
+    progress.reportStructures([enrollment, enrollment], context);
+  await expect(read()).rejects.toThrow('Course unavailable');
+  await expect(read()).resolves.toHaveLength(2);
+  expect(course.structures).toHaveBeenCalledTimes(2);
+});
 
 it('INS coalesces only active evidence reads for the same session and complete enrollment scope', async () => {
   let finish!: (

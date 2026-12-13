@@ -8,7 +8,7 @@ import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { MockAuthGuard } from '@lms/auth';
 import type { AuthenticatedRequest } from '@lms/auth';
 import { parseContract } from '@lms/contracts';
-import type { AuthUser } from '@lms/contracts';
+import type { AuthUser, UserAccessStatus } from '@lms/contracts';
 import { createPublicKey, verify } from 'node:crypto';
 import { createIdentityServiceToken } from './identity-service-token';
 
@@ -74,26 +74,7 @@ export class CourseAuthGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException('Invalid or expired access token');
     }
-    let access;
-    const credential = createIdentityServiceToken();
-    try {
-      const response = await fetch(
-        new URL(`/api/v1/internal/users/${claims.sub}/access`, identityUrl),
-        {
-          headers: { Authorization: `Bearer ${credential}` },
-          signal: AbortSignal.timeout(3000),
-          redirect: 'error',
-        },
-      );
-      if (!response.ok) throw new Error('Identity unavailable');
-      const body = (await response.json()) as { data?: unknown };
-      access = parseContract('UserAccessStatus', body.data);
-      if (access.userId !== claims.sub) throw new Error('Unexpected identity');
-    } catch {
-      throw new ServiceUnavailableException(
-        'Identity access check unavailable',
-      );
-    }
+    const access = await this.currentAccess(identityUrl, claims.sub);
     if (access.status !== 'ACTIVE')
       throw new ForbiddenException('Account is inactive');
     if (access.role !== claims.role)
@@ -106,5 +87,43 @@ export class CourseAuthGuard implements CanActivate {
       role: access.role,
       status: access.status,
     };
+  }
+
+  // Every request verifies its own JWT above. Only the concurrent lookup of
+  // the same Identity account is shared, never a completed authorization.
+  private readonly pendingAccess = new Map<string, Promise<UserAccessStatus>>();
+
+  private currentAccess(identityUrl: string, userId: string) {
+    const key = JSON.stringify([identityUrl, userId]);
+    const pending = this.pendingAccess.get(key);
+    if (pending) return pending;
+    const request = this.fetchAccess(identityUrl, userId).finally(() =>
+      this.pendingAccess.delete(key),
+    );
+    this.pendingAccess.set(key, request);
+    return request;
+  }
+
+  private async fetchAccess(identityUrl: string, userId: string) {
+    const credential = createIdentityServiceToken();
+    try {
+      const response = await fetch(
+        new URL(`/api/v1/internal/users/${userId}/access`, identityUrl),
+        {
+          headers: { Authorization: `Bearer ${credential}` },
+          signal: AbortSignal.timeout(3000),
+          redirect: 'error',
+        },
+      );
+      if (!response.ok) throw new Error('Identity unavailable');
+      const body = (await response.json()) as { data?: unknown };
+      const access = parseContract('UserAccessStatus', body.data);
+      if (access.userId !== userId) throw new Error('Unexpected identity');
+      return access;
+    } catch {
+      throw new ServiceUnavailableException(
+        'Identity access check unavailable',
+      );
+    }
   }
 }

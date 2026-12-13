@@ -214,6 +214,33 @@ suite(
           limit,
         });
       }
+      if (
+        url.pathname === '/api/v1/internal/courses/structures' &&
+        incoming.method === 'POST'
+      ) {
+        if (incoming.headers.authorization !== `Bearer ${token}`)
+          return response.writeHead(401).end();
+        let body = '';
+        incoming.setEncoding('utf8');
+        incoming.on('data', (chunk: string) => {
+          body += chunk;
+        });
+        incoming.on('end', () => {
+          const { snapshots } = parseContract(
+            'CourseStructuresRequest',
+            JSON.parse(body),
+          );
+          if (snapshots.some((s) => s.courseId !== courseId))
+            return response.writeHead(404).end();
+          send(
+            snapshots.map(({ contentVersion: v }) => {
+              snapshotRequests.push(v);
+              return snapshot(wrongSnapshot ? v + 1 : v);
+            }),
+          );
+        });
+        return;
+      }
       if (url.pathname === `/api/v1/internal/courses/${courseId}/structure`) {
         if (incoming.headers.authorization !== `Bearer ${token}`)
           return response.writeHead(401).end();

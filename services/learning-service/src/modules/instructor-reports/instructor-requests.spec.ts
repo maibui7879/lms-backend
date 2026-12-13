@@ -46,14 +46,12 @@ it('INS allows retry after a failed shared request', async () => {
 });
 
 it('INS computes the overview once and keeps earlier enrollment versions separate', async () => {
-  const structure = jest.fn(async () => 'published');
   const course = {
     getCourse: async () => ({
       instructorId: context.userId,
       status: 'PUBLISHED',
       contentVersion: 2,
     }),
-    structure,
     learnerPage: async (
       _id: string,
       _ctx: unknown,
@@ -69,7 +67,10 @@ it('INS computes the overview once and keeps earlier enrollment versions separat
       total: 2,
     }),
   };
-  const reportStructures = jest.fn(async () => ['old']);
+  const reportStructures = jest.fn(
+    async (versions: { contentVersion: number }[]) =>
+      versions.map((e) => (e.contentVersion === 2 ? 'published' : 'old')),
+  );
   const reportingProgressBatch = jest.fn(
     async (
       _entries: unknown,
@@ -104,7 +105,10 @@ it('INS computes the overview once and keeps earlier enrollment versions separat
   expect(result.learners.items).toHaveLength(2);
   expect(reportingProgressBatch).toHaveBeenCalledTimes(1);
   expect(reportStructures).toHaveBeenCalledWith(
-    [{ courseId: 'a', contentVersion: 1 }],
+    [
+      { courseId: 'a', contentVersion: 1 },
+      { courseId: 'a', contentVersion: 2 },
+    ],
     context,
   );
 });

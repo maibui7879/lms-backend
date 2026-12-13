@@ -503,22 +503,35 @@ export class ProgressService {
     Promise<CourseLearningStructure>
   >();
   async reportStructures(
-    enrollments: EnrollmentSnapshotData[],
+    enrollments: Pick<EnrollmentSnapshotData, 'courseId' | 'contentVersion'>[],
     context: CourseRequestContext,
   ) {
-    const keyOf = (e: EnrollmentSnapshotData) =>
+    const keyOf = (e: (typeof enrollments)[number]) =>
       e.courseId + ':' + e.contentVersion;
-    const unique = new Map(enrollments.map((e) => [keyOf(e), e]));
+    const unique = [...new Map(enrollments.map((e) => [keyOf(e), e]))];
+    const chunks = [];
+    for (let i = 0; i < unique.length; i += 20)
+      chunks.push(unique.slice(i, i + 20));
     const snapshots = new Map<string, CourseLearningStructure>();
-    await mapConcurrent([...unique], 4, async ([key, enrollment]) => {
-      let request = this.reportReads.get(key);
-      if (!request) {
-        request = this.course
-          .structure(enrollment, context)
-          .finally(() => this.reportReads.delete(key));
-        this.reportReads.set(key, request);
+    await mapConcurrent(chunks, 4, async (chunk) => {
+      const missing = chunk.filter(([key]) => !this.reportReads.has(key));
+      if (missing.length) {
+        const batch = this.course.structures(
+          missing.map(([, e]) => e),
+          context,
+        );
+        missing.forEach(([key], index) => {
+          const request = batch
+            .then((rows) => rows[index]!)
+            .finally(() => this.reportReads.delete(key));
+          this.reportReads.set(key, request);
+        });
       }
-      snapshots.set(key, await request);
+      await Promise.all(
+        chunk.map(async ([key]) => {
+          snapshots.set(key, await this.reportReads.get(key)!);
+        }),
+      );
     });
     return enrollments.map((e) => snapshots.get(keyOf(e))!);
   }
