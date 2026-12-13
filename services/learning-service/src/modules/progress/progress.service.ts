@@ -1,3 +1,4 @@
+import { mapConcurrent } from '../../common/map-concurrent';
 import { enqueueNotification } from '../notifications/enqueue-notification';
 import { Injectable } from '@nestjs/common';
 import type {
@@ -17,6 +18,7 @@ import type {
   LearningResumeData,
   LessonOutline,
   LessonProgressData,
+  LearningContentQuery,
   SaveResumeRequest,
 } from '@lms/contracts';
 import type { EntityManager } from 'typeorm';
@@ -31,6 +33,9 @@ import { AssessmentAttemptsRepository } from '../progress-sync/repositories/asse
 import { ItemCompletionsRepository } from './repositories/item-completions.repository';
 import type { LearningResume } from './entities/learning-resume.entity';
 import type { LessonCompletion } from './entities/lesson-completion.entity';
+import type { ItemCompletion } from './entities/item-completion.entity';
+import type { CourseItemMigration } from './entities/course-item-migration.entity';
+import type { AssessmentAttempt } from '../progress-sync/entities/assessment-attempt.entity';
 import { LearningResumeRepository } from './repositories/learning-resume.repository';
 import { LessonCompletionsRepository } from './repositories/lesson-completions.repository';
 import {
@@ -45,6 +50,7 @@ import { recentQuiz, sortRecentQuizzes } from './rules/recent-quiz';
 import { CourseItemMigrationsRepository } from './repositories/course-item-migrations.repository';
 import { applyItemMigrations, itemMigration } from './rules/item-migrations';
 import type { LearningStructure } from './rules/item-migrations';
+import { courseContentSearch } from './rules/course-content-search';
 
 @Injectable()
 export class ProgressService {
@@ -118,13 +124,14 @@ export class ProgressService {
     manager: EntityManager,
     enrollment: EnrollmentSnapshotData,
     structure: CourseLearningStructure,
+    lockHeld = false,
   ) {
     if (!this.matchesVersion(enrollment, structure))
       throw apiError(
         'CONTENT_VERSION_MISMATCH',
         'Notification context must match the enrollment',
       );
-    await lockCourseMigration(manager, enrollment.courseId);
+    if (!lockHeld) await lockCourseMigration(manager, enrollment.courseId);
     await manager.query(
       `INSERT INTO learning_notification_context
        (enrollment_id, enrolled_at, content_version, user_id, course_id, enrollment, structure)
@@ -141,6 +148,66 @@ export class ProgressService {
         structure,
       ],
     );
+  }
+
+  /** Repository invokes this after checkCourseMutation holds the course lock. */
+  private async observeProgressCompletion(
+    manager: EntityManager,
+    enrollment: EnrollmentSnapshotData,
+    pinnedStructure: CourseLearningStructure,
+  ) {
+    await this.pinNotificationContext(
+      manager,
+      enrollment,
+      pinnedStructure,
+      true,
+    );
+    const structure = await this.applyMigrations(
+      enrollment,
+      pinnedStructure,
+      Infinity,
+      manager,
+    );
+    const [items, attempts, lessons] = await Promise.all([
+      this.completions.list(enrollment, manager),
+      this.assessments.list(enrollment, manager),
+      this.lessonCompletions.list(enrollment, manager),
+    ]);
+    const completed = (
+      currentItems: ItemCompletion[],
+      currentLessons: LessonCompletion[],
+    ) =>
+      this.summarizeCourseProgress(
+        enrollment,
+        structure,
+        progressEvidence(structure, currentItems, attempts),
+        currentLessons,
+      ).progress.status === 'COMPLETED';
+    const before = completed(items, lessons);
+    return async (saved: ItemCompletion | LessonCompletion) => {
+      if (before) return;
+      // Only the saved completion changes while this transaction holds the
+      // shared course lock. Reuse grading/migration evidence and project the
+      // returned row instead of issuing another three database reads.
+      const currentItems =
+        'learningItemId' in saved
+          ? [
+              ...items.filter(
+                (item) => item.learningItemId !== saved.learningItemId,
+              ),
+              saved,
+            ]
+          : items;
+      const currentLessons =
+        'lessonId' in saved
+          ? [
+              ...lessons.filter((lesson) => lesson.lessonId !== saved.lessonId),
+              saved,
+            ]
+          : lessons;
+      if (completed(currentItems, currentLessons))
+        await this.notifyCourseCompleted(manager, enrollment, structure);
+    };
   }
 
   /** Called by enrollment delivery only; GETs and ordinary replays never drain checks. */
@@ -262,13 +329,22 @@ export class ProgressService {
   async getLessonProgress(
     lessonId: string,
     context: CourseRequestContext,
+    query: LearningContentQuery = {},
   ): Promise<LessonProgressData> {
+    if (query.courseId && query.contentVersion !== undefined)
+      return this.scopedLessonProgress(lessonId, context, {
+        courseId: query.courseId,
+        contentVersion: query.contentVersion,
+      });
     const { enrollment, structure, lesson } = await this.findLesson(
       lessonId,
       context,
+      query,
     );
-    const completion = await this.lessonCompletions.find(enrollment, lesson.id);
-    const evidence = await this.getEvidence(enrollment, structure);
+    const [completion, evidence] = await Promise.all([
+      this.lessonCompletions.find(enrollment, lesson.id),
+      this.getEvidence(enrollment, structure),
+    ]);
     return this.lessonProgress(
       enrollment,
       lesson,
@@ -278,10 +354,60 @@ export class ProgressService {
     );
   }
 
+  private async scopedLessonProgress(
+    lessonId: string,
+    context: CourseRequestContext,
+    query: Required<LearningContentQuery>,
+  ): Promise<LessonProgressData> {
+    const courseId = query.courseId.toLowerCase();
+    const snapshot = this.course
+      .structure({ courseId, contentVersion: query.contentVersion }, context)
+      .then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+    const enrollment = await this.findCourseEnrollment(courseId, context);
+    if (query.contentVersion !== enrollment.contentVersion)
+      throw apiError(
+        'CONTENT_VERSION_MISMATCH',
+        'Use the enrolled contentVersion',
+      );
+    // These reads require the current enrollment, but not the Course response.
+    // Overlap them with the snapshot fetch. No progress or access is cached.
+    const [result, migrations, completion, completions, attempts] =
+      await Promise.all([
+        snapshot,
+        this.migrations.list(courseId),
+        this.lessonCompletions.find(enrollment, lessonId),
+        this.completions.list(enrollment),
+        this.assessments.list(enrollment),
+      ]);
+    if ('error' in result) throw result.error;
+    if (!this.matchesVersion(enrollment, result.value))
+      throw apiError(
+        'CONTENT_VERSION_MISMATCH',
+        'The enrolled course version is unavailable',
+      );
+    const structure = applyItemMigrations(result.value, enrollment, migrations);
+    const lesson = this.orderedLessons(structure).find(
+      (entry) => entry.lesson.id.toLowerCase() === lessonId.toLowerCase(),
+    )?.lesson;
+    if (!lesson)
+      throw apiError('NOT_FOUND', 'Lesson not found in an enrolled course');
+    return this.lessonProgress(
+      enrollment,
+      lesson,
+      progressEvidence(structure, completions, attempts),
+      completion?.completedAt,
+      completion?.migrationCount,
+    );
+  }
+
   async completeLesson(
     lessonId: string,
     body: CompleteLessonRequest,
     context: CourseRequestContext,
+    query: LearningContentQuery = {},
   ): Promise<LessonProgressData> {
     const {
       enrollment,
@@ -290,7 +416,11 @@ export class ProgressService {
       lesson,
       chapterId,
       earlierLessons,
-    } = await this.findLesson(lessonId, context);
+    } = await this.findLesson(
+      lessonId,
+      context,
+      this.completionQuery(body, query),
+    );
     const { contentVersion } = enrollment;
     if (body.contentVersion !== contentVersion) {
       throw apiError(
@@ -335,7 +465,8 @@ export class ProgressService {
         migrationCount: evidence.migrationCount,
       },
       lessonMigrationGeneration(lesson, evidence),
-      (manager) => this.observeCompletion(manager, enrollment, rawStructure),
+      (manager) =>
+        this.observeProgressCompletion(manager, enrollment, rawStructure),
     );
     return this.lessonProgress(
       enrollment,
@@ -351,15 +482,8 @@ export class ProgressService {
     context: CourseRequestContext,
   ): Promise<CourseProgressData> {
     const enrollment = await this.findCourseEnrollment(courseId, context);
-    const { progress, structure } = await this.loadCourseProgress(
-      enrollment,
-      context,
-    );
-    return {
-      ...progress,
-      certificateEnabled: structure.completionPolicy.certificateEnabled,
-      enrolledAt: enrollment.enrolledAt,
-    };
+    const { progress } = await this.loadCourseProgress(enrollment, context);
+    return progress;
   }
 
   async reportingProgress(
@@ -371,83 +495,124 @@ export class ProgressService {
     );
   }
 
-  async reportingProgressBatch(
-    entries: {
-      enrollment: EnrollmentSnapshotData;
-      snapshot: CourseLearningStructure;
-    }[],
+  // Course structure is versioned and independent of learner identity. Only
+  // coalesce in-flight requests, after Course authorized each roster read.
+  private readonly reportReads = new Map<
+    string,
+    Promise<CourseLearningStructure>
+  >();
+  async reportStructures(
+    enrollments: EnrollmentSnapshotData[],
+    context: CourseRequestContext,
   ) {
-    if (!entries.length) return [];
-    return this.database.readSnapshot(async (manager, asOf) => {
-      const rows = await readReportEvidence(
-        manager,
-        entries.map((e) => e.enrollment),
-        asOf,
-        'progress',
-      );
-      return rows.map(
-        ({ enrollment, migrations, attempts, items, lessons }, index) => {
-          const structure = applyItemMigrations(
-            entries[index]!.snapshot,
-            enrollment,
-            migrations,
-          );
-          const evidence = progressEvidence(structure, items, attempts);
-          return this.summarizeCourseProgress(
-            enrollment,
-            structure,
-            evidence,
-            lessons,
-          );
-        },
-      );
+    const keyOf = (e: EnrollmentSnapshotData) =>
+      e.courseId + ':' + e.contentVersion;
+    const unique = new Map(enrollments.map((e) => [keyOf(e), e]));
+    const snapshots = new Map<string, CourseLearningStructure>();
+    await mapConcurrent([...unique], 4, async ([key, enrollment]) => {
+      let request = this.reportReads.get(key);
+      if (!request) {
+        request = this.course
+          .structure(enrollment, context)
+          .finally(() => this.reportReads.delete(key));
+        this.reportReads.set(key, request);
+      }
+      snapshots.set(key, await request);
     });
+    return enrollments.map((e) => snapshots.get(keyOf(e))!);
+  }
+
+  async reportingProgressBatch(
+    enrollments: EnrollmentSnapshotData[],
+    context: CourseRequestContext,
+  ) {
+    if (!enrollments.length) return [];
+    const [snapshots, rows] = await Promise.all([
+      this.reportStructures(enrollments, context),
+      this.database.readSnapshot((manager, asOf) =>
+        readReportEvidence(manager, enrollments, asOf, 'progress'),
+      ),
+    ]);
+    return rows.map(
+      ({ enrollment, migrations, attempts, items, lessons }, index) => {
+        const structure = applyItemMigrations(
+          snapshots[index]!,
+          enrollment,
+          migrations,
+        );
+        const evidence = progressEvidence(structure, items, attempts);
+        return this.summarizeCourseProgress(
+          enrollment,
+          structure,
+          evidence,
+          lessons,
+        );
+      },
+    );
   }
 
   async reportingDetail(
     enrollment: EnrollmentSnapshotData,
-    snapshot: CourseLearningStructure,
+    snapshot: Promise<CourseLearningStructure>,
   ) {
-    return this.database.readSnapshot(async (manager, asOf) => {
-      const result = await this.readReportingProgress(
-        enrollment,
+    const [pinned, { asOf, migrations, items, attempts, lessons, resume }] =
+      await Promise.all([
         snapshot,
-        asOf,
-        manager,
-      );
-      const resume = await this.resumes.find(enrollment, manager);
-      const {
-        progress,
-        structure,
-        finishedLessons,
-        lessonCompletions,
-        evidence,
-      } = result;
-      const dates = new Map(
-        finishedLessons.map(({ lessonId, completedAt }) => [
-          lessonId,
-          completedAt,
-        ]),
-      );
-      const completedLessons = this.orderedLessons(structure).flatMap(
-        ({ lesson: { id, title } }) => {
-          const completedAt = dates.get(id);
-          return completedAt
-            ? [{ lessonId: id, title, completedAt: completedAt.toISOString() }]
-            : [];
-        },
-      );
-      return {
-        progress,
-        completedLessons,
-        lastActivityAt: this.latestLearningActivity(
-          evidence,
-          lessonCompletions,
-          resume,
+        this.database.readSnapshot(async (manager, asOf) => ({
           asOf,
-        ),
-      };
-    });
+          migrations: await this.migrations.list(enrollment.courseId, manager),
+          items: await this.completions.list(enrollment, manager),
+          attempts: await this.assessments.list(enrollment, manager),
+          lessons: await this.lessonCompletions.list(enrollment, manager),
+          resume: await this.resumes.find(enrollment, manager),
+        })),
+      ]);
+    const migrated = applyItemMigrations(
+      pinned,
+      enrollment,
+      migrations.filter((m) => m.appliedAt.getTime() <= asOf),
+    );
+    const result = this.summarizeCourseProgress(
+      enrollment,
+      migrated,
+      progressEvidence(
+        migrated,
+        items.filter((i) => i.completedAt.getTime() <= asOf),
+        attempts.filter((a) => a.gradedAt.getTime() <= asOf),
+      ),
+      lessons.filter((l) => l.completedAt.getTime() <= asOf),
+    );
+    const {
+      progress,
+      structure,
+      finishedLessons,
+      lessonCompletions,
+      evidence,
+    } = result;
+    const dates = new Map(
+      finishedLessons.map(({ lessonId, completedAt }) => [
+        lessonId,
+        completedAt,
+      ]),
+    );
+    const completedLessons = this.orderedLessons(structure).flatMap(
+      ({ lesson: { id, title } }) => {
+        const completedAt = dates.get(id);
+        return completedAt
+          ? [{ lessonId: id, title, completedAt: completedAt.toISOString() }]
+          : [];
+      },
+    );
+    return {
+      progress,
+      completedLessons,
+      lastActivityAt: this.latestLearningActivity(
+        evidence,
+        lessonCompletions,
+        resume,
+        asOf,
+      ),
+    };
   }
 
   private async readReportingProgress(
@@ -476,6 +641,31 @@ export class ProgressService {
       asOf,
     );
     const evidence = await this.getEvidence(enrollment, structure, asOf);
+    return this.recommendableStructureContent(structure, evidence);
+  }
+
+  recommendableContentFromRows(
+    enrollment: EnrollmentSnapshotData,
+    pinnedStructure: CourseLearningStructure,
+    migrations: CourseItemMigration[],
+    completions: ItemCompletion[],
+    attempts: AssessmentAttempt[],
+  ) {
+    const structure = applyItemMigrations(
+      pinnedStructure,
+      enrollment,
+      migrations,
+    );
+    return this.recommendableStructureContent(
+      structure,
+      progressEvidence(structure, completions, attempts),
+    );
+  }
+
+  private recommendableStructureContent(
+    structure: LearningStructure,
+    evidence: ProgressEvidence,
+  ) {
     const chapters = this.chapterAccess(structure, evidence);
     const items = this.orderedItems(structure);
     const accessibleLessons = new Set<string>();
@@ -564,60 +754,126 @@ export class ProgressService {
     return this.dashboardEntry(enrollment, title, result, checkpoint);
   }
 
-  async dashboardCoursesBatch(
-    entries: { enrollment: EnrollmentSnapshotData; title: string }[],
+  // Only version-pinned Course data. Never store learner evidence or credentials.
+  private readonly dashboardStructures = new Map<
+    string,
+    {
+      expires: number;
+      value: Promise<CourseLearningStructure>;
+    }
+  >();
+
+  async loadPinnedStructures(
+    enrollments: (EnrollmentSnapshotData & { publishedVersion?: number })[],
     context: CourseRequestContext,
   ) {
-    if (!entries.length) return [];
-    const structures: CourseLearningStructure[] = [];
-    // Bound Course requests rather than serializing all courses or flooding its pool.
-    for (let offset = 0; offset < entries.length; offset += 4) {
-      structures.push(
-        ...(await Promise.all(
-          entries.slice(offset, offset + 4).map(async ({ enrollment }) => {
-            const structure = await this.course.structure(enrollment, context);
-            if (!this.matchesVersion(enrollment, structure))
+    const chunks: (typeof enrollments)[] = [];
+    for (let i = 0; i < enrollments.length; i += 20)
+      chunks.push(enrollments.slice(i, i + 20));
+    const groups = await mapConcurrent(chunks, 4, async (chunk) => {
+      // A new publication must revalidate availability of the original snapshot.
+      const keyOf = (e: (typeof enrollments)[number]) =>
+        [
+          e.courseId,
+          e.contentVersion,
+          e.publishedVersion ?? e.contentVersion,
+        ].join(':');
+      const pending = new Map<string, Promise<CourseLearningStructure>>();
+      const missing = new Map<string, EnrollmentSnapshotData>();
+      for (const enrollment of chunk) {
+        const key = keyOf(enrollment);
+        const cached = this.dashboardStructures.get(key);
+        if (cached && cached.expires > Date.now())
+          pending.set(key, cached.value);
+        else missing.set(key, enrollment);
+      }
+      const requests = [...missing.values()];
+      if (requests.length) {
+        const batch =
+          requests.length === 1
+            ? this.course
+                .structure(requests[0]!, context)
+                .then((value) => [value])
+            : this.course.structures(requests, context);
+        requests.forEach((enrollment, index) => {
+          const key = keyOf(enrollment);
+          const value = batch.then((structures) => {
+            const structure = structures[index];
+            if (!structure || !this.matchesVersion(enrollment, structure))
               throw apiError(
                 'CONTENT_VERSION_MISMATCH',
                 'The enrolled course version is unavailable',
               );
             return structure;
-          }),
-        )),
-      );
-    }
-    return this.database.readSnapshot(async (manager, asOf) => {
-      const rows = await readDashboardEvidence(
-        manager,
-        entries.map((e) => e.enrollment),
-        asOf,
-      );
-      return rows.map(
-        (
-          { enrollment, migrations, attempts, items, lessons, checkpoint },
-          index,
-        ) => {
-          const structure = applyItemMigrations(
-            structures[index]!,
-            enrollment,
-            migrations,
-          );
-          const evidence = progressEvidence(structure, items, attempts);
-          const result = this.summarizeCourseProgress(
-            enrollment,
-            structure,
-            evidence,
-            lessons,
-          );
-          return this.dashboardEntry(
-            enrollment,
-            entries[index]!.title,
-            result,
-            checkpoint,
-          );
-        },
-      );
+          });
+          pending.set(key, value);
+          this.rememberDashboardStructure(key, value);
+        });
+      }
+      return Promise.all(chunk.map((e) => pending.get(keyOf(e))!));
     });
+    return groups.flat();
+  }
+
+  private rememberDashboardStructure(
+    key: string,
+    value: Promise<CourseLearningStructure>,
+  ) {
+    this.dashboardStructures.delete(key);
+    if (this.dashboardStructures.size >= 128) {
+      const oldest = this.dashboardStructures.keys().next().value;
+      if (oldest !== undefined) this.dashboardStructures.delete(oldest);
+    }
+    this.dashboardStructures.set(key, { expires: Date.now() + 60_000, value });
+    void value.catch(() => {
+      if (this.dashboardStructures.get(key)?.value === value)
+        this.dashboardStructures.delete(key);
+    });
+  }
+
+  async dashboardCoursesBatch(
+    entries: { enrollment: EnrollmentSnapshotData; title: string }[],
+    context: CourseRequestContext,
+  ) {
+    if (!entries.length) return [];
+    const [structures, rows] = await Promise.all([
+      this.loadPinnedStructures(
+        entries.map((e) => e.enrollment),
+        context,
+      ),
+      this.database.readSnapshot((manager, asOf) =>
+        readDashboardEvidence(
+          manager,
+          entries.map((e) => e.enrollment),
+          asOf,
+        ),
+      ),
+    ]);
+    return rows.map(
+      (
+        { enrollment, migrations, attempts, items, lessons, checkpoint },
+        index,
+      ) => {
+        const structure = applyItemMigrations(
+          structures[index]!,
+          enrollment,
+          migrations,
+        );
+        const evidence = progressEvidence(structure, items, attempts);
+        const result = this.summarizeCourseProgress(
+          enrollment,
+          structure,
+          evidence,
+          lessons,
+        );
+        return this.dashboardEntry(
+          enrollment,
+          entries[index]!.title,
+          result,
+          checkpoint,
+        );
+      },
+    );
   }
 
   private dashboardEntry(
@@ -793,6 +1049,8 @@ export class ProgressService {
         : null;
     const progress: CourseProgressData = {
       userId: enrollment.userId,
+      certificateEnabled: completionPolicy.certificateEnabled,
+      enrolledAt: enrollment.enrolledAt,
       courseId,
       enrollmentId: enrollment.enrollmentId,
       contentVersion: enrollment.contentVersion,
@@ -884,14 +1142,22 @@ export class ProgressService {
     itemId: string,
     body: CompleteItemRequest,
     context: CourseRequestContext,
+    query: LearningContentQuery = {},
   ): Promise<ItemProgressData> {
     let missingVersion = false;
-    for await (const enrollment of this.course.enrollments(context)) {
-      const rawStructure = await this.course.structure(enrollment, context);
+    for await (const { enrollment, rawStructure } of this.contentCandidates(
+      context,
+      this.completionQuery(body, query),
+    )) {
       if (!this.matchesVersion(enrollment, rawStructure)) {
         missingVersion = true;
         continue;
       }
+      // Migration replaces content while preserving its original item ID.
+      if (
+        !this.orderedItems(rawStructure).some(({ item }) => item.id === itemId)
+      )
+        continue;
       const structure = await this.applyMigrations(enrollment, rawStructure);
       const items = this.orderedItems(structure);
       const index = items.findIndex(({ item }) => item.id === itemId);
@@ -920,7 +1186,8 @@ export class ProgressService {
           courseId: enrollment.courseId,
           migrationCount: evidence.migrationCount,
         },
-        (manager) => this.observeCompletion(manager, enrollment, rawStructure),
+        (manager) =>
+          this.observeProgressCompletion(manager, enrollment, rawStructure),
       );
       return {
         learningItemId: itemId,
@@ -1214,11 +1481,83 @@ export class ProgressService {
       );
   }
 
-  private async findLesson(lessonId: string, context: CourseRequestContext) {
+  private completionQuery(
+    body: CompleteItemRequest,
+    query: LearningContentQuery,
+  ) {
+    if (
+      query.contentVersion !== undefined &&
+      query.contentVersion !== body.contentVersion
+    )
+      throw apiError(
+        'CONTENT_VERSION_MISMATCH',
+        'Query and completion versions must match',
+      );
+    return { ...query, contentVersion: body.contentVersion };
+  }
+
+  private async *contentCandidates(
+    context: CourseRequestContext,
+    query: LearningContentQuery,
+  ) {
+    if (!query.courseId) {
+      yield* courseContentSearch(
+        this.course.enrollments(context),
+        (enrollment) => this.course.structure(enrollment, context),
+      );
+      return;
+    }
+    const courseId = query.courseId.toLowerCase();
+    // Fetch the hinted snapshot while authorizing. Capture failure immediately
+    // and only use the result after the current enrollment has been checked.
+    const pending =
+      query.contentVersion === undefined
+        ? undefined
+        : this.course
+            .structure(
+              { courseId, contentVersion: query.contentVersion },
+              context,
+            )
+            .then(
+              (value) => ({ value }),
+              (error: unknown) => ({ error }),
+            );
+    const enrollment = await this.findCourseEnrollment(courseId, context);
+    if (
+      query.contentVersion !== undefined &&
+      query.contentVersion !== enrollment.contentVersion
+    )
+      throw apiError(
+        'CONTENT_VERSION_MISMATCH',
+        'Use the enrolled contentVersion',
+      );
+    const result = await pending;
+    if (result && 'error' in result) throw result.error;
+    const rawStructure = result
+      ? result.value
+      : await this.course.structure(enrollment, context);
+    yield { enrollment, rawStructure };
+  }
+
+  private async findLesson(
+    lessonId: string,
+    context: CourseRequestContext,
+    query: LearningContentQuery = {},
+  ) {
     let enrolled = false;
-    for await (const enrollment of this.course.enrollments(context)) {
+    for await (const { enrollment, rawStructure } of this.contentCandidates(
+      context,
+      query,
+    )) {
       enrolled = true;
-      const rawStructure = await this.course.structure(enrollment, context);
+      // Item migrations do not move or rename lessons. Only the matching
+      // course needs a database read for its current migration evidence.
+      if (
+        !this.orderedLessons(rawStructure).some(
+          ({ lesson }) => lesson.id.toLowerCase() === lessonId.toLowerCase(),
+        )
+      )
+        continue;
       const structure = await this.applyMigrations(enrollment, rawStructure);
       const lessons = this.orderedLessons(structure);
       const index = lessons.findIndex(
@@ -1350,8 +1689,10 @@ export class ProgressService {
     asOf = Infinity,
     manager?: EntityManager,
   ): Promise<ProgressEvidence> {
-    const completions = await this.completions.list(enrollment, manager);
-    const attempts = await this.assessments.list(enrollment, manager);
+    const [completions, attempts] = await Promise.all([
+      this.completions.list(enrollment, manager),
+      this.assessments.list(enrollment, manager),
+    ]);
     return progressEvidence(
       structure,
       completions.filter(({ completedAt }) => completedAt.getTime() <= asOf),

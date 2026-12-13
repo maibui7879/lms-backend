@@ -214,6 +214,41 @@ describe('PRG boundary cases through the NestJS APIs', () => {
     });
   }
 
+  it('PRG-01 returns the same lesson progress with validated HTTP snapshot hints', async () => {
+    const id = structure.outline.chapters[0].lessons[0].id;
+    const url = `/api/v1/learning/lessons/${id}/progress`;
+    const before = await get(url).expect(200);
+    const scoped = await get(
+      `${url}?courseId=${enrollment.courseId}&contentVersion=${enrollment.contentVersion}`,
+    ).expect(200);
+    expect(scoped.body.data).toEqual(before.body.data);
+    await get(
+      `${url}?courseId=${enrollment.courseId}&contentVersion=${enrollment.contentVersion + 1}`,
+    ).expect(409);
+    await get(`${url}?courseId=invalid&contentVersion=1`).expect(400);
+    await get(`${url}?contentVersion=1`).expect(400);
+  });
+
+  it('PRG-01 accepts scoped item completion and rejects a conflicting version before saving', async () => {
+    const id = structure.outline.chapters[0].lessons[0].items[0].id;
+    const url = `/api/v1/learning/items/${id}/completion`;
+    await request(app.getHttpServer())
+      .put(
+        `${url}?courseId=${enrollment.courseId}&contentVersion=${enrollment.contentVersion + 1}`,
+      )
+      .set('Authorization', bearerFor('studentB'))
+      .send({ completed: true, contentVersion: enrollment.contentVersion })
+      .expect(409);
+    expect(records).toHaveLength(0);
+    await request(app.getHttpServer())
+      .put(`${url}?courseId=${enrollment.courseId}`)
+      .set('Authorization', bearerFor('studentB'))
+      .send({ completed: true, contentVersion: enrollment.contentVersion })
+      .expect(200);
+    expect(records).toHaveLength(1);
+    expect(records[0].enrollmentId).toBe(enrollment.enrollmentId);
+  });
+
   it('PRG-01 accepts a valid UUID regardless of letter case', async () => {
     const oldId = structure.outline.chapters[0].lessons[0].items[0].id;
     const itemId = 'abcdefab-cdef-4abc-8def-abcdefabcdef';
