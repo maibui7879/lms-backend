@@ -361,12 +361,13 @@ export class ProgressService {
     query: Required<LearningContentQuery>,
   ): Promise<LessonProgressData> {
     const courseId = query.courseId.toLowerCase();
-    const snapshot = this.course
-      .structure({ courseId, contentVersion: query.contentVersion }, context)
-      .then(
-        (value) => ({ value }),
-        (error: unknown) => ({ error }),
-      );
+    const snapshot = this.pinnedStructure(
+      { courseId, contentVersion: query.contentVersion },
+      context,
+    ).then(
+      (value) => ({ value }),
+      (error: unknown) => ({ error }),
+    );
     const enrollment = await this.findCourseEnrollment(courseId, context);
     if (query.contentVersion !== enrollment.contentVersion)
       throw apiError(
@@ -993,16 +994,10 @@ export class ProgressService {
     asOf = Infinity,
     manager?: EntityManager,
   ) {
-    const evidence = await this.getEvidence(
-      enrollment,
-      structure,
-      asOf,
-      manager,
-    );
-    const lessonCompletions = await this.lessonCompletions.list(
-      enrollment,
-      manager,
-    );
+    const [evidence, lessonCompletions] = await Promise.all([
+      this.getEvidence(enrollment, structure, asOf, manager),
+      this.lessonCompletions.list(enrollment, manager),
+    ]);
     return this.summarizeCourseProgress(
       enrollment,
       structure,
@@ -1609,15 +1604,13 @@ export class ProgressService {
     const pending =
       query.contentVersion === undefined
         ? undefined
-        : this.course
-            .structure(
-              { courseId, contentVersion: query.contentVersion },
-              context,
-            )
-            .then(
-              (value) => ({ value }),
-              (error: unknown) => ({ error }),
-            );
+        : this.pinnedStructure(
+            { courseId, contentVersion: query.contentVersion },
+            context,
+          ).then(
+            (value) => ({ value }),
+            (error: unknown) => ({ error }),
+          );
     const enrollment = await this.findCourseEnrollment(courseId, context);
     if (
       query.contentVersion !== undefined &&
@@ -1631,7 +1624,7 @@ export class ProgressService {
     if (result && 'error' in result) throw result.error;
     const rawStructure = result
       ? result.value
-      : await this.course.structure(enrollment, context);
+      : await this.pinnedStructure(enrollment, context);
     yield { enrollment, rawStructure };
   }
 
@@ -1819,11 +1812,22 @@ export class ProgressService {
     return new Date(time).toISOString();
   }
 
+  // Course reads outline and policy together on the batch path, even for one version.
+  private async pinnedStructure(
+    snapshot: Pick<EnrollmentSnapshotData, 'courseId' | 'contentVersion'>,
+    context: CourseRequestContext,
+  ) {
+    const [structure] = await this.course.structures([snapshot], context);
+    if (!structure)
+      throw apiError('SERVICE_UNAVAILABLE', 'Missing course structure');
+    return structure;
+  }
+
   private async getStructure(
     enrollment: EnrollmentSnapshotData,
     context: CourseRequestContext,
   ): Promise<LearningStructure> {
-    const structure = await this.course.structure(enrollment, context);
+    const structure = await this.pinnedStructure(enrollment, context);
     if (!this.matchesVersion(enrollment, structure)) {
       throw apiError(
         'CONTENT_VERSION_MISMATCH',
