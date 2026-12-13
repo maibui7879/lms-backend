@@ -9,6 +9,7 @@ import type {
 } from '@lms/contracts';
 import { apiError } from '../../common/api-error';
 import { LearningDatabase } from '../../database/learning-database';
+import { readReportEvidence } from '../../database/report-evidence';
 import { CourseClient } from '../../integrations/course.client';
 import type { CourseRequestContext } from '../../integrations/course.client';
 import { QuizClient } from '../../integrations/quiz.client';
@@ -54,17 +55,55 @@ export class RecommendationsService {
       enrollments.push(enrollment);
     }
     if (enrollments.length) {
-      const now = await this.database.readTime();
-      // Course snapshots and evidence are independent across enrollments.
-      // Bound work to four courses so the request does not serialize every
-      // database round trip or exhaust the provider/database connection pools.
-      for (let offset = 0; offset < enrollments.length; offset += 4) {
+      // One consistent read across enrollments. Recommendations never persist
+      // mastery, so do not open/lock a writer transaction for each course.
+      // Writer locks in mastery refresh, grading and migration remain intact.
+      const [structures, { rows, graphs, asOf }] = await Promise.all([
+        enrollments.length === 1
+          ? this.course
+              .structure(enrollments[0]!, context)
+              .then((value) => [value])
+          : this.progress.loadPinnedStructures(enrollments, context),
+        this.database.readSnapshot(async (manager, asOf) => ({
+          rows: await readReportEvidence(
+            manager,
+            enrollments,
+            asOf,
+            'recommendations',
+          ),
+          graphs: await this.prerequisites.list(
+            enrollments.map((e) => e.courseId),
+            manager,
+          ),
+          asOf,
+        })),
+      ]);
+      const graphsByCourse = new Map(
+        graphs.map((graph) => [graph.courseId, graph.edges]),
+      );
+      for (let offset = 0; offset < rows.length; offset += 4) {
         const batch = await Promise.all(
-          enrollments
-            .slice(offset, offset + 4)
-            .map((enrollment) =>
-              this.courseRecommendations(enrollment, context, now),
-            ),
+          rows.slice(offset, offset + 4).map((row, index) => {
+            const structure = structures[offset + index]!;
+            return this.courseRecommendations(row.enrollment, context, asOf, {
+              mastery: this.mastery.recommendationEvidenceFromRows(
+                row.enrollment,
+                structure,
+                row.migrations,
+                row.attempts,
+                row.skills,
+              ),
+              content: () =>
+                this.progress.recommendableContentFromRows(
+                  row.enrollment,
+                  structure,
+                  row.migrations,
+                  row.items,
+                  row.attempts,
+                ),
+              edges: graphsByCourse.get(row.enrollment.courseId) ?? [],
+            });
+          }),
         );
         candidates.push(...batch.flat());
       }
@@ -83,17 +122,20 @@ export class RecommendationsService {
     enrollment: EnrollmentSnapshotData,
     context: CourseRequestContext,
     now: number,
+    evidence: {
+      mastery: ReturnType<MasteryService['recommendationEvidenceFromRows']>;
+      content: () => ReturnType<
+        ProgressService['recommendableContentFromRows']
+      >;
+      edges: Awaited<ReturnType<SkillPrerequisitesRepository['get']>>['edges'];
+    },
   ): Promise<RecommendationCandidate[]> {
     const candidates: RecommendationCandidate[] = [];
-    const structure = await this.course.structure(enrollment, context);
-    const { skills, activeSkills, history } =
-      await this.mastery.recommendationEvidence(enrollment, structure, now);
+    const { skills, activeSkills, history } = evidence.mastery;
     const weak = weakSkills(skills, new Set(activeSkills.keys()));
     if (!weak.length) return candidates;
-    const [{ edges }, { lessons, lessonOrders, quizzes }] = await Promise.all([
-      this.prerequisites.get(enrollment.courseId),
-      this.progress.recommendableContent(enrollment, structure, now),
-    ]);
+    const { edges } = evidence;
+    const { lessons, lessonOrders, quizzes } = evidence.content();
     const targets = rankTargets(
       recommendationTargets(
         weak,

@@ -3,6 +3,7 @@ import type {
   EnrollmentSnapshotData,
   SkillMasteryData,
 } from '@lms/contracts';
+import { ProgressService } from '../progress/progress.service';
 import { RecommendationsService } from './recommendations.service';
 
 const student: AuthUser = {
@@ -33,20 +34,26 @@ function fixture(count = 9) {
     enrollments: jest.fn(async function* () {
       yield* enrollments;
     }),
-    structure: jest.fn(async (enrollment: EnrollmentSnapshotData) => {
+    structure: jest.fn(async (enrollment: EnrollmentSnapshotData) => ({
+      courseId: enrollment.courseId,
+    })),
+    structures: jest.fn(async (batch: EnrollmentSnapshotData[]) => {
       active++;
       maximum = Math.max(maximum, active);
       await new Promise<void>((resolve) => setImmediate(resolve));
       active--;
-      return { courseId: enrollment.courseId };
+      return batch.map(({ courseId, contentVersion }) => ({
+        outline: { courseId, contentVersion },
+        completionPolicy: { courseId, contentVersion },
+      }));
     }),
   };
   const mastery = {
-    recommendationEvidence: jest.fn(
-      async (
+    recommendationEvidenceFromRows: jest.fn(
+      (
         enrollment: EnrollmentSnapshotData,
         _structure: unknown,
-        _asOf: number,
+        _migrations: unknown[],
       ) => {
         const index = Number(enrollment.courseId.split('-')[1]);
         return {
@@ -66,9 +73,19 @@ function fixture(count = 9) {
       },
     ),
   };
+  const loader = new ProgressService(
+    course as never,
+    null as never,
+    null as never,
+    null as never,
+    null as never,
+    null as never,
+    null as never,
+  );
   const progress = {
-    recommendableContent: jest.fn(
-      async (enrollment: EnrollmentSnapshotData) => ({
+    loadPinnedStructures: loader.loadPinnedStructures.bind(loader),
+    recommendableContentFromRows: jest.fn(
+      (enrollment: EnrollmentSnapshotData) => ({
         lessons: [
           {
             id: `lesson-${enrollment.courseId}`,
@@ -82,8 +99,19 @@ function fixture(count = 9) {
     ),
   };
   const quiz = { recommendationContext: jest.fn() };
-  const prerequisites = { get: jest.fn(async () => ({ edges: [] })) };
-  const database = { readTime: jest.fn(async () => asOf) };
+  const prerequisites = { list: jest.fn(async () => []) };
+  const manager = {
+    getRepository: jest.fn(() => ({
+      find: async () => [],
+      findBy: async () => [],
+    })),
+  };
+  const database = {
+    readSnapshot: jest.fn(
+      async (read: (manager: unknown, asOf: number) => unknown) =>
+        read(manager, asOf),
+    ),
+  };
   const service = new RecommendationsService(
     course as never,
     mastery as never,
@@ -115,12 +143,13 @@ describe('ADP-02/03 bounded recommendation processing', () => {
       'course-5',
       'course-4',
     ]);
-    expect(f.course.structure).toHaveBeenCalledTimes(9);
-    expect(f.maximum()).toBe(4);
-    expect(f.database.readTime).toHaveBeenCalledTimes(1);
+    expect(f.course.structure).not.toHaveBeenCalled();
+    expect(f.course.structures).toHaveBeenCalledTimes(1);
+    expect(f.course.structures.mock.calls[0]![0]).toHaveLength(9);
+    expect(f.database.readSnapshot).toHaveBeenCalledTimes(1);
     expect(
-      f.mastery.recommendationEvidence.mock.calls.every(
-        (call) => call[2] === asOf,
+      f.mastery.recommendationEvidenceFromRows.mock.calls.every((call) =>
+        Array.isArray(call[2]),
       ),
     ).toBe(true);
   });
@@ -156,12 +185,12 @@ describe('ADP-02/03 bounded recommendation processing', () => {
     expect(
       await f.service.list(student, context, { page: 1, limit: 3 }),
     ).toEqual({ page: 1, limit: 3, total: 0, items: [] });
-    expect(f.database.readTime).not.toHaveBeenCalled();
+    expect(f.database.readSnapshot).not.toHaveBeenCalled();
   });
 
   it('does not recommend skills with insufficient question evidence', async () => {
     const f = fixture();
-    f.mastery.recommendationEvidence.mockResolvedValue({
+    f.mastery.recommendationEvidenceFromRows.mockReturnValue({
       skills: [
         {
           skillId: 'skill',
@@ -177,15 +206,32 @@ describe('ADP-02/03 bounded recommendation processing', () => {
     expect(
       (await f.service.list(student, context, { page: 1, limit: 3 })).items,
     ).toEqual([]);
-    expect(f.progress.recommendableContent).not.toHaveBeenCalled();
+    expect(f.progress.recommendableContentFromRows).not.toHaveBeenCalled();
   });
 
   it('propagates provider failures instead of returning misleading partial rankings', async () => {
     const f = fixture();
-    f.course.structure.mockRejectedValueOnce(new Error('Course unavailable'));
+    f.course.structures.mockRejectedValueOnce(new Error('Course unavailable'));
     await expect(
       f.service.list(student, context, { page: 1, limit: 3 }),
     ).rejects.toThrow('Course unavailable');
+  });
+
+  it('shares versioned structures but reads learner evidence again for 11 courses', async () => {
+    const f = fixture(11);
+    const query = { page: 1, limit: 20 };
+    const first = await f.service.list(student, context, query);
+    expect(first.total).toBe(11);
+    expect(await f.service.list(student, context, query)).toEqual(first);
+    expect(f.course.structures).toHaveBeenCalledTimes(1);
+    expect(f.database.readSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it('limits concurrent Course batches to four', async () => {
+    const f = fixture(100);
+    await f.service.list(student, context, { page: 1, limit: 20 });
+    expect(f.course.structures).toHaveBeenCalledTimes(5);
+    expect(f.maximum()).toBe(4);
   });
 
   it('keeps pagination totals for a page beyond the ranked candidates', async () => {

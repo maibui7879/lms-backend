@@ -4,6 +4,7 @@ import type {
   SaveSkillPrerequisitesRequest,
 } from '@lms/contracts';
 import { In } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 import { apiError } from '../../../common/api-error';
 import { LearningDatabase } from '../../../database/learning-database';
 import { CourseSkill } from '../../mastery/entities/course-skill.entity';
@@ -19,6 +20,13 @@ export class SkillPrerequisitesRepository {
       database.getRepository(SkillPrerequisites).findOneBy({ courseId }),
     );
     return graph ?? { courseId, version: 0, edges: [] };
+  }
+
+  list(courseIds: string[], manager: EntityManager) {
+    if (!courseIds.length) return Promise.resolve([]);
+    return manager.getRepository(SkillPrerequisites).findBy({
+      courseId: In([...new Set(courseIds)]),
+    });
   }
 
   save(
