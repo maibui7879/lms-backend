@@ -270,7 +270,7 @@ suite(
           ...row,
           status: 'COMPLETED',
           enrollmentId: enrolledIds.an,
-          enrolledAt: new Date(legacyEnrollmentStart),
+          enrolledAt: () => `TIMESTAMPTZ '${legacyEnrollmentStart}'`,
           completedAt: new Date(row.completedAt),
         });
       }
@@ -278,7 +278,7 @@ suite(
         await source!.getRepository(LessonCompletion).insert({
           ...row,
           enrollmentId: enrolledIds.an,
-          enrolledAt: new Date(legacyEnrollmentStart),
+          enrolledAt: () => `TIMESTAMPTZ '${legacyEnrollmentStart}'`,
           completedAt: new Date(row.completedAt),
         });
       }
@@ -286,7 +286,7 @@ suite(
         await source!.getRepository(LearningResume).insert({
           ...row,
           enrollmentId: enrolledIds.an,
-          enrolledAt: new Date(legacyEnrollmentStart),
+          enrolledAt: () => `TIMESTAMPTZ '${legacyEnrollmentStart}'`,
           updatedAt: new Date(row.updatedAt),
         });
       }
@@ -359,6 +359,9 @@ suite(
         progress: {
           ...fixture.expectedSummaries[learner].progress,
           courseId,
+          certificateEnabled: true,
+          enrolledAt:
+            fixture.learners[learner].courseLearner.enrollment.enrolledAt,
           updatedAt: new Date(
             fixture.expectedSummaries[learner].progress.updatedAt,
           ).toISOString(),
@@ -824,6 +827,7 @@ suite(
       });
       expect(detail.body).toMatchObject({
         data: {
+          progress,
           completedLessons: [
             { lessonId: lesson.lessonId },
             { lessonId: reading.id },

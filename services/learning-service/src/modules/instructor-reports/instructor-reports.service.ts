@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
+
 import { Injectable } from '@nestjs/common';
 import type {
-  CourseLearningStructure,
   CourseProgressData,
   EnrollmentSnapshotData,
   GradedAssessmentSummary,
@@ -114,16 +115,10 @@ export class InstructorReportsService {
     query: Required<PageQuery>,
     context: CourseRequestContext,
   ): Promise<PageData<LearnerProgressSummary>> {
-    const { items, ...page } = await this.course.learnerPage(
-      courseId,
-      context,
-      query,
-    );
+    const { items, ...page } = await this.learnerPage(courseId, context, query);
     const results = await this.progress.reportingProgressBatch(
-      await this.entries(
-        items.map((i) => i.enrollment),
-        context,
-      ),
+      items.map((i) => i.enrollment),
+      context,
     );
     const summaries = results.map(({ progress }) => summarize(progress));
     return { ...page, items: summaries };
@@ -137,7 +132,7 @@ export class InstructorReportsService {
     for await (const learner of this.roster(courseId, context)) {
       if (learner.userId !== userId) continue;
       const { enrollment } = learner;
-      const snapshot = await this.course.structure(enrollment, context);
+      const snapshot = this.course.structure(enrollment, context);
       const { progress, ...detail } = await this.progress.reportingDetail(
         enrollment,
         snapshot,
@@ -158,10 +153,8 @@ export class InstructorReportsService {
     let totalProgress = 0;
     const enrollments = await this.enrollments(courseId, context);
     const results = await this.progress.reportingProgressBatch(
-      await this.entries(
-        enrollments.filter((e) => included(e.enrolledAt)),
-        context,
-      ),
+      enrollments.filter((e) => included(e.enrolledAt)),
+      context,
     );
     for (const { progress } of results) {
       enrolledCount++;
@@ -192,27 +185,22 @@ export class InstructorReportsService {
       string,
       Omit<LearningWeakSkillsData['skills'][number], 'weakRatePercent'>
     >();
-    const entries = await this.entries(
-      await this.enrollments(courseId, context),
-      context,
-    );
-    const rows = entries.length
-      ? await this.database.readSnapshot(async (manager, asOf) => {
-          now = asOf;
-          return readReportEvidence(
-            manager,
-            entries.map((e) => e.enrollment),
-            asOf,
-            'skills',
-          );
-        })
-      : [];
+    const enrollments = await this.enrollments(courseId, context);
+    const [snapshots, rows] = await Promise.all([
+      this.progress.reportStructures(enrollments, context),
+      enrollments.length
+        ? this.database.readSnapshot(async (manager, asOf) => {
+            now = asOf;
+            return readReportEvidence(manager, enrollments, asOf, 'skills');
+          })
+        : [],
+    ]);
     for (const [index, row] of rows.entries()) {
       enrolledCount++;
       const { currentSkills: skills, courseSkills } =
         this.mastery.reportingEvidence(
           row.enrollment,
-          entries[index]!.snapshot,
+          snapshots[index]!,
           row.migrations,
           row.attempts,
           row.skills,
@@ -278,7 +266,8 @@ export class InstructorReportsService {
       enrollments.push(learner.enrollment);
     }
     const results = await this.progress.reportingProgressBatch(
-      await this.entries(enrollments, context),
+      enrollments,
+      context,
     );
     for (const { progress, finishedLessons, evidence } of results) {
       enrolledCount++;
@@ -329,29 +318,33 @@ export class InstructorReportsService {
     };
   }
 
-  private snapshots(context: CourseRequestContext) {
-    const values = new Map<number, Promise<CourseLearningStructure>>();
-    return (enrollment: EnrollmentSnapshotData) => {
-      let snapshot = values.get(enrollment.contentVersion);
-      if (!snapshot) {
-        snapshot = this.course.structure(enrollment, context);
-        values.set(enrollment.contentVersion, snapshot);
-      }
-      return snapshot;
-    };
-  }
-
-  private async entries(
-    enrollments: EnrollmentSnapshotData[],
+  // Share only concurrent reads with identical Course permissions and pagination.
+  private readonly pages = new Map<
+    string,
+    ReturnType<CourseClient['learnerPage']>
+  >();
+  private learnerPage(
+    courseId: string,
     context: CourseRequestContext,
+    query: Required<PageQuery>,
   ) {
-    const snapshotFor = this.snapshots(context);
-    return Promise.all(
-      enrollments.map(async (enrollment) => ({
-        enrollment,
-        snapshot: await snapshotFor(enrollment),
-      })),
-    );
+    const session = createHash('sha256')
+      .update(context.authorization)
+      .digest('hex');
+    const key = [
+      session,
+      context.userId,
+      courseId,
+      query.page,
+      query.limit,
+    ].join(':');
+    const active = this.pages.get(key);
+    if (active) return active;
+    const request = this.course
+      .learnerPage(courseId, context, query)
+      .finally(() => this.pages.delete(key));
+    this.pages.set(key, request);
+    return request;
   }
 
   private async enrollments(courseId: string, context: CourseRequestContext) {
@@ -366,11 +359,10 @@ export class InstructorReportsService {
     const limit = 100;
     let expectedTotal: number | undefined;
     for (let page = 1; ; page++) {
-      const { items, total } = await this.course.learnerPage(
-        courseId,
-        context,
-        { page, limit },
-      );
+      const { items, total } = await this.learnerPage(courseId, context, {
+        page,
+        limit,
+      });
       if (expectedTotal !== undefined && expectedTotal !== total)
         throw apiError(
           'SERVICE_UNAVAILABLE',
