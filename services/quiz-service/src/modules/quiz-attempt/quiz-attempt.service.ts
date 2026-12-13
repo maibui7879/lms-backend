@@ -27,7 +27,7 @@ import type {
   StartAttemptRequest,
 } from '@lms/contracts';
 import type { Repository } from 'typeorm';
-import { MoreThanOrEqual } from 'typeorm';
+import { In, MoreThanOrEqual } from 'typeorm';
 import { IdempotencyKey } from '../../infrastructure/idempotency/idempotency-key.entity';
 import {
   CourseClient,
@@ -62,6 +62,55 @@ export class QuizAttemptService {
     private readonly course: CourseClient,
     private readonly learning: LearningClient,
   ) {}
+
+  async catalog(user: AuthUser, context: CourseRequestContext) {
+    if (!canLearn(user)) throw new ForbiddenException();
+    const courses = await this.learning.quizCourses(user.id, context);
+    const ids = [
+      ...new Set(
+        courses.flatMap((c) => c.quizReferences.map((ref) => ref.quizId)),
+      ),
+    ];
+    const quizzes = ids.length
+      ? await this.quizzes.find({
+          where: { id: In(ids) },
+          select: {
+            id: true,
+            title: true,
+            courseId: true,
+            status: true,
+            assessmentVersion: true,
+            placement: true,
+          },
+        })
+      : [];
+    const byId = new Map(quizzes.map((q) => [q.id, q]));
+    return courses.map(({ courseId, title, enrolledAt, quizReferences }) => {
+      let missing = 0,
+        unavailable = 0;
+      const references = new Map(
+        quizReferences.map((ref) => [ref.quizId, ref]),
+      );
+      const items = [...references.values()].flatMap((ref) => {
+        const quiz = byId.get(ref.quizId);
+        if (!quiz || quiz.courseId !== courseId) {
+          missing++;
+          return [];
+        }
+        if (
+          quiz.status !== 'PUBLISHED' ||
+          quiz.assessmentVersion !== ref.assessmentVersion ||
+          quiz.placement !==
+            (ref.lessonTitle === null ? 'SECTION_END' : 'LESSON')
+        ) {
+          unavailable++;
+          return [];
+        }
+        return [{ ...ref, title: quiz.title }];
+      });
+      return { courseId, title, enrolledAt, items, missing, unavailable };
+    });
+  }
 
   async listMine(
     query: AttemptQuery,

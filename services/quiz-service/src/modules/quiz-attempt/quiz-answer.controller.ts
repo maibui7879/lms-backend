@@ -42,14 +42,23 @@ export class QuizAnswerController {
 
   @Get('me')
   async listMine(
-    @Query(AttemptQueryPipe) query: AttemptQuery,
+    @Query(AttemptQueryPipe) query: AttemptQuery & { includeCatalog?: boolean },
     @CurrentUser() user: AuthUser,
     @Req() request: Request,
   ): Promise<ApiResponse<PageData<QuizAttemptSummaryData>>> {
-    return apiResponse(
-      await this.attempts.listMine(query, user),
-      String(request.headers['x-request-id']),
-    );
+    const requestId = String(request.headers['x-request-id']);
+    const { includeCatalog, ...filters } = query;
+    const [page, catalog] = await Promise.all([
+      this.attempts.listMine(filters, user),
+      includeCatalog
+        ? this.attempts.catalog(user, {
+            requestId,
+            authorization: request.headers.authorization,
+            mockUser: request.get('x-mock-user'),
+          })
+        : undefined,
+    ]);
+    return apiResponse(catalog ? { ...page, catalog } : page, requestId);
   }
 
   @Get(':id/review')

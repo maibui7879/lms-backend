@@ -4,8 +4,48 @@ import type { CourseLearningStructure, QuizData } from '@lms/contracts';
 import type { CourseRequestContext } from './course.client';
 import { fetchServiceGet, propagateBusinessError } from './service-http';
 
+type QuizCourse = {
+  userId: string;
+  courseId: string;
+  title: string;
+  enrolledAt: string;
+  quizReferences: {
+    quizId: string;
+    assessmentVersion: number;
+    chapterTitle: string;
+    chapterItemId?: string;
+    lessonTitle: string | null;
+    itemId?: string;
+    locked: boolean;
+  }[];
+};
+
 @Injectable()
 export class LearningClient {
+  async quizCourses(userId: string, context: CourseRequestContext) {
+    const data = (await this.get(
+      '/api/v1/learning/me/dashboard?includeQuizzes=true',
+      context,
+    )) as { courses: QuizCourse[] };
+    if (
+      !Array.isArray(data?.courses) ||
+      data.courses.some(
+        (c) =>
+          c.userId !== userId ||
+          !Array.isArray(c.quizReferences) ||
+          c.quizReferences.some(
+            (ref) =>
+              typeof ref.locked !== 'boolean' || typeof ref.quizId !== 'string',
+          ),
+      )
+    )
+      throw this.error(
+        'SERVICE_UNAVAILABLE',
+        'Invalid enrolled quiz references',
+      );
+    return data.courses;
+  }
+
   async requirePrerequisites(
     quiz: QuizData,
     structure: CourseLearningStructure,
