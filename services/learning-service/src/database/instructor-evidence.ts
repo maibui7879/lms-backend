@@ -15,26 +15,37 @@ export async function readInstructorEvidence(
   enrollments: EnrollmentSnapshotData[],
   mode: 'instructor' | 'dashboard' = 'instructor',
 ) {
+  // Use the same metadata order to pack and hydrate rows without repeating
+  // column names for every completion. Only mapped identifiers enter the SQL.
+  function fields(target: EntityTarget<ObjectLiteral>) {
+    return manager.connection
+      .getMetadata(target)
+      .columns.map(
+        (column) =>
+          'r.' + manager.connection.driver.escape(column.databaseName),
+      )
+      .join(', ');
+  }
   const [row] = await manager.query<Record<string, unknown>[]>(
     `
     WITH cutoff AS MATERIALIZED (SELECT date_trunc('milliseconds', clock_timestamp()) AS as_of)
     SELECT cutoff.as_of,
-      (SELECT COALESCE(jsonb_agg(r ORDER BY r.content_version DESC, r.applied_at DESC, r.target_item_id ASC), '[]'::jsonb)
+      (SELECT COALESCE(json_agg(json_build_array(${fields(CourseItemMigration)}) ORDER BY r.content_version DESC, r.applied_at DESC, r.target_item_id ASC), '[]'::json)
         FROM learning_course_item_migrations r
         WHERE r.course_id = ANY($1::uuid[]) AND r.applied_at <= cutoff.as_of) AS migrations,
-      (SELECT COALESCE(jsonb_agg(r), '[]'::jsonb)
+      (SELECT COALESCE(json_agg(json_build_array(${fields(AssessmentAttempt)})), '[]'::json)
         FROM learning_assessment_attempts r
         WHERE r.course_id = ANY($1::uuid[]) AND r.user_id = ANY($2::uuid[]) AND r.graded_at <= cutoff.as_of) AS attempts,
-      (SELECT COALESCE(jsonb_agg(r ORDER BY r.enrolled_at ASC), '[]'::jsonb)
+      (SELECT COALESCE(json_agg(json_build_array(${fields(ItemCompletion)}) ORDER BY r.enrolled_at ASC), '[]'::json)
         FROM learning_item_completions r
         WHERE r.enrollment_id = ANY($3::uuid[])) AS items,
-      (SELECT COALESCE(jsonb_agg(r ORDER BY r.enrolled_at ASC), '[]'::jsonb)
+      (SELECT COALESCE(json_agg(json_build_array(${fields(LessonCompletion)}) ORDER BY r.enrolled_at ASC), '[]'::json)
         FROM learning_lesson_completions r
         WHERE r.enrollment_id = ANY($3::uuid[])) AS lessons,
-      (SELECT COALESCE(jsonb_agg(r), '[]'::jsonb)
+      (SELECT COALESCE(json_agg(json_build_array(${fields(CourseSkill)})), '[]'::json)
         FROM learning_course_skills r
         WHERE $4 AND r.course_id = ANY($1::uuid[])) AS skills,
-      (SELECT COALESCE(jsonb_agg(r ORDER BY r.enrolled_at DESC), '[]'::jsonb)
+      (SELECT COALESCE(json_agg(json_build_array(${fields(LearningResume)}) ORDER BY r.enrolled_at DESC), '[]'::json)
         FROM learning_resume_checkpoints r
         WHERE NOT $4 AND r.enrollment_id = ANY($3::uuid[]) AND r.updated_at <= cutoff.as_of) AS checkpoints
     FROM cutoff
@@ -51,15 +62,12 @@ export async function readInstructorEvidence(
     key: string,
   ): T[] {
     const metadata = manager.connection.getMetadata(target);
-    return (row[key] as Record<string, unknown>[]).map((raw) => {
+    return (row[key] as unknown[][]).map((raw) => {
       const entity = metadata.create() as T;
-      for (const column of metadata.columns)
+      for (const [index, column] of metadata.columns.entries())
         column.setEntityValue(
           entity,
-          manager.connection.driver.prepareHydratedValue(
-            raw[column.databaseName],
-            column,
-          ),
+          manager.connection.driver.prepareHydratedValue(raw[index], column),
         );
       return entity;
     });

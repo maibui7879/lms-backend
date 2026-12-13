@@ -36,9 +36,9 @@ describe('PRG-05 batched dashboard evidence', () => {
         items: [],
         lessons: [],
         skills: [],
-        checkpoints: checkpoints.toSorted(
-          (a, b) => b.enrolledAt.getTime() - a.enrolledAt.getTime(),
-        ),
+        checkpoints: checkpoints
+          .toSorted((a, b) => b.enrolledAt.getTime() - a.enrolledAt.getTime())
+          .map((row) => Object.values(row)),
       },
     ]);
     const connection = {
@@ -51,7 +51,10 @@ describe('PRG-05 batched dashboard evidence', () => {
           },
         })),
       }),
-      driver: { prepareHydratedValue: (value: unknown) => value },
+      driver: {
+        escape: (name: string) => `"${name}"`,
+        prepareHydratedValue: (value: unknown) => value,
+      },
     };
     return { reader: { query, connection } as unknown as EntityManager, query };
   }
