@@ -9,6 +9,7 @@ import { canLearn } from '@lms/auth';
 import type {
   AuthUser,
   CourseItemMigrationContext,
+  CourseRevisionChangesPreview,
   PageQuery,
 } from '@lms/contracts';
 import { Course } from '../courses/entities/course.entity';
@@ -23,6 +24,7 @@ import {
   CoursePatchNoticeRead,
   CourseRevisionChange,
 } from './entities';
+import { compareRevision } from './record-revision-publication';
 
 @Injectable()
 export class RevisionMetadataService {
@@ -78,6 +80,33 @@ export class RevisionMetadataService {
       limit,
       total,
     };
+  }
+
+  async previewChanges(
+    id: string,
+    user: AuthUser,
+  ): Promise<CourseRevisionChangesPreview> {
+    return this.db.transaction('REPEATABLE READ', async (manager) => {
+      const revision = await manager.findOneBy(CourseRevision, { id });
+      if (!revision) throw new NotFoundException('Revision not found');
+      await this.authorize(revision.courseId, user, true);
+      const { changes, policyChanges } = await compareRevision(
+        manager,
+        revision,
+      );
+      return {
+        revisionVersion: revision.version,
+        changes: changes.map(
+          ({ entityId, entityType, changeType, summary }) => ({
+            entityId,
+            entityType,
+            changeType,
+            summary,
+          }),
+        ),
+        policyChanges,
+      };
+    });
   }
 
   async notices(courseId: string, query: PageQuery, user: AuthUser) {

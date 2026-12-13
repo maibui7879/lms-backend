@@ -46,6 +46,8 @@ describe('Course review endpoints (HTTP with repository test doubles)', () => {
   const lessonRepository = { find: jest.fn() };
   const itemRepository = { find: jest.fn() };
   const transactionManager = {
+    find: jest.fn(),
+    findOneBy: jest.fn(),
     update: jest.fn(),
     create: jest.fn((_entity: unknown, value: unknown) => value),
     save: jest.fn(async (entity: unknown, value: Record<string, unknown>) =>
@@ -53,6 +55,7 @@ describe('Course review endpoints (HTTP with repository test doubles)', () => {
     ),
   };
   const dataSource = {
+    manager: transactionManager,
     transaction: jest.fn(
       async (callback: (manager: typeof transactionManager) => unknown) =>
         callback(transactionManager),
@@ -202,6 +205,21 @@ describe('Course review endpoints (HTTP with repository test doubles)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    transactionManager.find.mockImplementation(async (entity: unknown) =>
+      entity === Chapter
+        ? [
+            {
+              id: courseId,
+              title: 'Ready chapter',
+              endSectionQuiz: { quizId: reviewId },
+            },
+          ]
+        : [{ chapterId: courseId }],
+    );
+    transactionManager.findOneBy.mockResolvedValue({
+      courseId,
+      contentVersion: 2,
+    });
     transactionManager.update.mockImplementation(
       async (
         _entity: unknown,
@@ -245,6 +263,51 @@ describe('Course review endpoints (HTTP with repository test doubles)', () => {
       },
       { status: 'IN_REVIEW', version: 2 },
     );
+  });
+
+  it('lists missing chapters and policy without submitting a course', async () => {
+    transactionManager.find.mockResolvedValue([]);
+    transactionManager.findOneBy.mockResolvedValue(null);
+    const response = await request(app.getHttpServer())
+      .get(`/api/v1/courses/${courseId}/review-readiness`)
+      .set('x-mock-user', 'instructorA')
+      .expect(409);
+    expect(response.body.error).toMatchObject({
+      code: 'INVALID_COURSE_REQUIREMENTS',
+      details: {
+        missing: [
+          'Khóa học chưa có chương.',
+          'Khóa học chưa lưu điều kiện hoàn thành.',
+        ],
+      },
+    });
+    expect(transactionManager.update).not.toHaveBeenCalled();
+  });
+
+  it('blocks direct revision submission and identifies the incomplete chapter', async () => {
+    const revisionId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    courseRepository.findOneBy.mockResolvedValue(course('PUBLISHED'));
+    revisionRepository.findOneBy.mockResolvedValue({
+      id: revisionId,
+      courseId,
+      version: 1,
+      status: 'DRAFT',
+      completionPolicy: null,
+    });
+    transactionManager.find.mockImplementation(async (entity: unknown) =>
+      entity === Chapter ? [{ id: reviewId, title: 'Chương mở đầu' }] : [],
+    );
+    const response = await request(app.getHttpServer())
+      .post(`/api/v1/course-revisions/${revisionId}/submit-review`)
+      .set('x-mock-user', 'instructorA')
+      .send({ expectedVersion: 1 })
+      .expect(409);
+    expect(response.body.error.details.missing).toEqual([
+      'Chương “Chương mở đầu” chưa có bài học.',
+      'Chương “Chương mở đầu” chưa có Quiz cuối chương.',
+      'Khóa học chưa lưu điều kiện hoàn thành.',
+    ]);
+    expect(transactionManager.update).not.toHaveBeenCalled();
   });
 
   it('lets admin inspect the queue and approve the course', async () => {

@@ -49,6 +49,19 @@ export class RevisionMetadataController {
     };
   }
 
+  @Get('course-revisions/:id/changes/preview')
+  @UseGuards(CourseAuthGuard)
+  async previewChanges(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: Request,
+  ) {
+    return {
+      data: await this.metadata.previewChanges(validateCourseId(id), user),
+      meta: { requestId: String(req.headers['x-request-id']) },
+    };
+  }
+
   @Post('patch-notices/:id/read')
   @HttpCode(204)
   @UseGuards(CourseAuthGuard)

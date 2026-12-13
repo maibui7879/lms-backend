@@ -124,6 +124,26 @@ export class CourseRevisionsController {
     };
   }
 
+  @Get('course-revisions/:id/review-readiness')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(CourseAuthGuard)
+  async checkRevisionReviewReadiness(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+  ): Promise<void> {
+    await this.revisions.checkReviewReadiness(validateCourseId(id), user, true);
+  }
+
+  @Get('courses/:id/review-readiness')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(CourseAuthGuard)
+  async checkCourseReviewReadiness(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+  ): Promise<void> {
+    await this.revisions.checkReviewReadiness(validateCourseId(id), user);
+  }
+
   @Post('admin/course-revisions/:id/review')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CourseAuthGuard)

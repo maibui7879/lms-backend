@@ -537,7 +537,7 @@ describe('POST courses (HTTP with repository test double)', () => {
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     };
     const updated = { ...current, title: 'New title', version: 2 };
-    repository.findOneBy.mockResolvedValueOnce(current);
+    repository.findOneBy.mockResolvedValue(current);
     repository.findOneByOrFail.mockResolvedValueOnce(updated);
 
     const result = await request(app.getHttpServer())

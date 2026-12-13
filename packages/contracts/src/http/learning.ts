@@ -53,6 +53,8 @@ export interface CompleteItemRequest {
   contentVersion: number;
 }
 export interface CourseProgressData {
+  certificateEnabled?: boolean;
+  enrolledAt?: string;
   userId: Uuid;
   courseId: Uuid;
   enrollmentId: Uuid;

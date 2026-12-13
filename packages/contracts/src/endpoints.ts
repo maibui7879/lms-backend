@@ -682,6 +682,60 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 200,
   },
   {
+    operationId: 'checkCourseReviewReadiness',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/courses/{id}/review-readiness',
+    access: 'COURSE_OWNER',
+    description:
+      'Check that an owned course has chapters, lessons, end-of-chapter quizzes, and a saved completion policy.',
+    success: 204,
+  },
+  {
+    operationId: 'checkRevisionReviewReadiness',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/course-revisions/{id}/review-readiness',
+    access: 'COURSE_OWNER',
+    description:
+      'Check the required content and completion policy of an owned course revision before submission.',
+    success: 204,
+  },
+  {
+    operationId: 'previewCourseRevisionChanges',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/course-revisions/{id}/changes/preview',
+    access: 'AUTHENTICATED',
+    description:
+      'Preview a revision against its published base as the course owner or an administrator.',
+    response: 'CourseRevisionChangesPreview',
+    success: 200,
+  },
+  {
+    operationId: 'getRevisionCompletionPolicy',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/course-revisions/{id}/completion-policy',
+    access: 'AUTHENTICATED',
+    description:
+      'Read completion and certificate settings for a course revision as its owner or an administrator.',
+    response: 'CourseCompletionPolicy',
+    success: 200,
+  },
+  {
+    operationId: 'updateRevisionCompletionPolicy',
+    service: 'course',
+    method: 'put',
+    path: '/api/v1/course-revisions/{id}/completion-policy',
+    access: 'COURSE_OWNER',
+    description:
+      'Update completion and certificate settings on an owned draft or rejected revision using its expected version.',
+    request: 'UpdateCompletionPolicyRequest',
+    response: 'CourseCompletionPolicy',
+    success: 200,
+  },
+  {
     operationId: 'getCompletionPolicy',
     service: 'course',
     method: 'get',
@@ -858,6 +912,27 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 201,
   },
   {
+    operationId: 'getEnrollmentRestartAvailability',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/courses/{id}/enrollments/restart',
+    access: 'LEARNER',
+    description: 'Check whether a newer published course patch is available.',
+    response: 'EnrollmentRestartAvailability',
+    success: 200,
+  },
+  {
+    operationId: 'restartEnrollment',
+    service: 'course',
+    method: 'post',
+    path: '/api/v1/courses/{id}/enrollments/{enrollmentId}/restart',
+    access: 'LEARNER',
+    description:
+      'Replace the current enrollment with a new enrollment pinned to the latest published content after a patch.',
+    response: 'EnrollmentSnapshotData',
+    success: 201,
+  },
+  {
     operationId: 'listMyEnrollments',
     service: 'course',
     method: 'get',
@@ -879,6 +954,18 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     description:
       'Hủy enrollment thuộc user hiện tại khi trạng thái và điều kiện nghiệp vụ cho phép.',
     success: 204,
+  },
+  {
+    operationId: 'listInstructorCourseWork',
+    service: 'course',
+    method: 'get',
+    path: '/api/v1/instructor/course-work',
+    access: 'INSTRUCTOR',
+    description:
+      'List the instructor’s courses and revision work with consistent status counts and pagination.',
+    query: 'InstructorCourseQuery',
+    response: 'InstructorCourseWorkData',
+    success: 200,
   },
   {
     operationId: 'listInstructorCourses',
@@ -1053,9 +1140,9 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     service: 'quiz',
     method: 'get',
     path: '/api/v1/quizzes/{id}/questions',
-    access: 'COURSE_OWNER',
+    access: 'AUTHENTICATED',
     description:
-      'Liệt kê các câu hỏi ở chế độ authoring của quiz để owner chỉnh sửa nội dung; hỗ trợ phân trang và không dùng dữ liệu delivery dành cho learner.',
+      'Liệt kê câu hỏi và đáp án để chủ khóa soạn bài hoặc quản trị viên xem xét duyệt; hỗ trợ phân trang.',
     query: 'PageQuery',
     response: 'QuestionAuthoringDTO',
     list: true,

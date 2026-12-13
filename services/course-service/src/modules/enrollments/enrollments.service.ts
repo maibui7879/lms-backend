@@ -8,18 +8,21 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type {
   AuthUser,
   EnrollmentCheckData,
+  EnrollmentRestartAvailability,
   EnrollmentSnapshotData,
   EnrolledCourseData,
   PageData,
   PageQuery,
 } from '@lms/contracts';
-import { In, QueryFailedError, Repository } from 'typeorm';
+import { EntityManager, In, QueryFailedError, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { EnrollmentOutboxService } from '../outbox/enrollment-outbox.service';
 import { canLearn } from '@lms/auth';
 import { Course } from '../courses/entities/course.entity';
 import { courseData } from '../courses/courses.service';
 import { Enrollment } from './entities/enrollment.entity';
+import { CourseRevision } from '../course-revisions/entities/course-revision.entity';
+import { CoursePatchNotice } from '../revision-metadata/entities';
 
 @Injectable()
 export class EnrollmentsService {
@@ -72,24 +75,7 @@ export class EnrollmentsService {
             details: {},
           });
 
-        const now = new Date();
-        const enrollment = await enrollments.save(
-          enrollments.create({
-            courseId,
-            userId: user.id,
-            status: 'ACTIVE',
-            enrolledAt: now,
-            contentVersion: course.contentVersion,
-          }),
-        );
-        const snapshot = enrollmentData(enrollment);
-        await this.outbox.created(
-          manager,
-          snapshot,
-          correlationId,
-          course.title,
-        );
-        return snapshot;
+        return this.createSnapshot(manager, course, user.id, correlationId);
       });
     } catch (error) {
       // The partial unique index also closes the concurrent-create race.
@@ -110,6 +96,130 @@ export class EnrollmentsService {
       }
       throw error;
     }
+  }
+
+  async restartAvailability(
+    courseId: string,
+    user: AuthUser,
+  ): Promise<EnrollmentRestartAvailability> {
+    this.requireLearner(user);
+    const [course, enrollment] = await Promise.all([
+      this.courses.findOneBy({ id: courseId }),
+      this.enrollments.findOneBy({
+        courseId,
+        userId: user.id,
+        status: In(['ACTIVE', 'COMPLETED']),
+      }),
+    ]);
+    if (
+      !course ||
+      !enrollment ||
+      !(await this.hasNewerPatch(this.enrollments.manager, course, enrollment))
+    )
+      return { latest: null };
+    return {
+      latest: {
+        enrollmentId: enrollment.id,
+        contentVersion: course.contentVersion,
+      },
+    };
+  }
+
+  async restart(
+    courseId: string,
+    enrollmentId: string,
+    user: AuthUser,
+    correlationId: string,
+  ): Promise<EnrollmentSnapshotData> {
+    this.requireLearner(user);
+    return this.enrollments.manager.transaction(async (manager) => {
+      // Serializes replacement with publication and concurrent enrollment writes.
+      const course = await manager.getRepository(Course).findOne({
+        where: { id: courseId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!course) throw new NotFoundException('Course not found');
+      const enrollments = manager.getRepository(Enrollment);
+      const enrollment = await enrollments.findOne({
+        where: {
+          id: enrollmentId,
+          courseId,
+          userId: user.id,
+          status: In(['ACTIVE', 'COMPLETED']),
+        },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (
+        !enrollment ||
+        !(await this.hasNewerPatch(manager, course, enrollment))
+      )
+        throw new ConflictException({
+          code: 'VERSION_CONFLICT',
+          message: 'No newer patch is available for this enrollment',
+          details: {},
+        });
+
+      await enrollments.update(enrollment.id, { status: 'CANCELLED' });
+      await this.outbox.cancelled(
+        manager,
+        {
+          enrollmentId: enrollment.id,
+          courseId,
+          userId: user.id,
+          cancelledAt: new Date().toISOString(),
+        },
+        correlationId,
+      );
+      return this.createSnapshot(manager, course, user.id, correlationId);
+    });
+  }
+
+  private async hasNewerPatch(
+    manager: EntityManager,
+    course: Course,
+    enrollment: Enrollment,
+  ): Promise<boolean> {
+    if (
+      course.status !== 'PUBLISHED' ||
+      course.moderationStatus === 'SUSPENDED' ||
+      course.instructorId.toLowerCase() === enrollment.userId.toLowerCase() ||
+      course.contentVersion <= enrollment.contentVersion
+    )
+      return false;
+    return manager
+      .createQueryBuilder(CoursePatchNotice, 'patch')
+      .innerJoin(CourseRevision, 'revision', 'revision.id = patch.revisionId')
+      .where('patch.courseId = :courseId', { courseId: course.id })
+      .andWhere('revision.courseId = patch.courseId')
+      .andWhere('revision.status = :status', { status: 'PUBLISHED' })
+      .andWhere('revision.contentVersion > :enrolledVersion', {
+        enrolledVersion: enrollment.contentVersion,
+      })
+      .andWhere('revision.contentVersion <= :latestVersion', {
+        latestVersion: course.contentVersion,
+      })
+      .getExists();
+  }
+
+  private async createSnapshot(
+    manager: EntityManager,
+    course: Course,
+    userId: string,
+    correlationId: string,
+  ): Promise<EnrollmentSnapshotData> {
+    const enrollments = manager.getRepository(Enrollment);
+    const enrollment = await enrollments.save(
+      enrollments.create({
+        courseId: course.id,
+        userId,
+        status: 'ACTIVE',
+        enrolledAt: new Date(),
+        contentVersion: course.contentVersion,
+      }),
+    );
+    const snapshot = enrollmentData(enrollment);
+    await this.outbox.created(manager, snapshot, correlationId, course.title);
+    return snapshot;
   }
 
   async listMine(

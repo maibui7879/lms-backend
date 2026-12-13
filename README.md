@@ -1,17 +1,12 @@
 # LMS Backend — Hướng dẫn nhận việc
 
-Monorepo NestJS sử dụng npm workspaces, gồm API Gateway, bốn business services và hai package dùng chung. Frontend phát triển riêng. Thành viên nhận một phạm vi nghiệp vụ, đọc contracts tương ứng, triển khai và mở PR về `main`.
+Monorepo NestJS dùng npm workspaces: API Gateway, Identity, Course, Quiz, Learning và Notification. Frontend Next.js nằm ở repository riêng.
 
-## 1. Trạng thái bàn giao
+## 1. Chạy demo
 
-| Đã có                                                                     | Chưa triển khai                                               |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Scaffold NestJS, scripts build/lint/test, CI workflow                     | API nghiệp vụ đầy đủ, JWT verification và routing Gateway     |
-| Baseline contracts: 146 schemas, 88 operations, runtime parser và OpenAPI | Migrations, DB các service khác, RabbitMQ/outbox/consumer     |
-| Fixture IDs và package mock authentication cho dev/test                   | Mock dataset liên service, MongoDB projection, Docker Compose |
-| Env example; Course có env loader, POST tạo course và seed draft          | Env loader các app khác, health checks, runtime Swagger       |
+Cấu hình môi trường, database và migrations theo README từng service. Danh sách route mà Gateway thực sự chuyển tiếp nằm trong [routing manifest](apps/api-gateway/src/routing/implemented-routes.json).
 
-Course đã có bản mẫu [POST tạo course](services/course-service/README.md) ghi PostgreSQL, mock auth và seed draft có giới hạn môi trường; các app khác vẫn là scaffold. `GET /` của mỗi app vẫn trả `Hello World!`. Chưa có luồng liên service hoàn chỉnh. OpenAPI là đặc tả mục tiêu, không phải mọi API đều đang chạy. Các policy trong [baseline contracts](packages/contracts/README.md) cần producer/consumer review; chưa đối chiếu đầy đủ Function List bên ngoài. Không tự đánh dấu ADR đã được duyệt.
+Trên database demo, đặt `NODE_ENV=development` và `DEMO_PASSWORD` (ít nhất 12 ký tự). Chạy `npm run seed:demo -w @lms/identity-service` rồi `npm run seed:course -w @lms/course-service`. Đăng nhập bằng `admin@demo.example`, `instructor@demo.example` hoặc `student@demo.example`. Giảng viên demo sở hữu khóa nháp do Course seed tạo. Duyệt khóa và thực hiện lượt học/làm quiz để tạo dữ liệu cho bảng điểm.
 
 ## 2. Chọn phần việc và đọc hướng dẫn riêng
 

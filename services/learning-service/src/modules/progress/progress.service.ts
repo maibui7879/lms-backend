@@ -351,8 +351,15 @@ export class ProgressService {
     context: CourseRequestContext,
   ): Promise<CourseProgressData> {
     const enrollment = await this.findCourseEnrollment(courseId, context);
-    const { progress } = await this.loadCourseProgress(enrollment, context);
-    return progress;
+    const { progress, structure } = await this.loadCourseProgress(
+      enrollment,
+      context,
+    );
+    return {
+      ...progress,
+      certificateEnabled: structure.completionPolicy.certificateEnabled,
+      enrolledAt: enrollment.enrolledAt,
+    };
   }
 
   async reportingProgress(

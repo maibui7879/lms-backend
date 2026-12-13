@@ -40,10 +40,14 @@ export class QuizQuestionService {
     user: AuthUser,
     context: CourseRequestContext,
   ): Promise<PageData<QuestionAuthoringDTO>> {
-    if (user.role !== 'INSTRUCTOR' || user.status !== 'ACTIVE')
+    const adminPreview = user.role === 'ADMIN';
+    if (
+      user.status !== 'ACTIVE' ||
+      (!adminPreview && user.role !== 'INSTRUCTOR')
+    )
       throw new ForbiddenException({
         code: 'FORBIDDEN',
-        message: 'An active instructor account is required',
+        message: 'An active instructor or administrator account is required',
         details: {},
       });
     const quiz = await this.quizzes.findOneBy({ id });
@@ -53,7 +57,7 @@ export class QuizQuestionService {
         message: 'Quiz was not found',
         details: {},
       });
-    if (quiz.instructorId !== user.id)
+    if (!adminPreview && quiz.instructorId !== user.id)
       throw new ForbiddenException({
         code: 'NOT_COURSE_OWNER',
         message: 'Course ownership is required',
@@ -61,7 +65,9 @@ export class QuizQuestionService {
       });
     // Historical questions remain readable to their owner after revisions
     // clone chapter/lesson IDs. Placement validation still gates mutations.
-    await this.course.requirePreviewAccess(quiz.courseId, context);
+    if (adminPreview)
+      await this.course.requirePreviewAccess(quiz.courseId, context, true);
+    else await this.course.requirePreviewAccess(quiz.courseId, context);
 
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;

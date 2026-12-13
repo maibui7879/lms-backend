@@ -30,6 +30,7 @@ import type {
 } from '@lms/contracts';
 import type { Request } from 'express';
 import { CoursesService } from './courses.service';
+import { CourseOwnerGuard } from './course-owner.guard';
 import { CreateCoursePipe } from './dto/create-course.dto';
 import {
   CourseQueryPipe,
@@ -105,7 +106,7 @@ export class CoursesController {
   }
 
   @Patch(':id')
-  @UseGuards(CourseAuthGuard)
+  @UseGuards(CourseAuthGuard, CourseOwnerGuard)
   async update(
     @Param('id') id: string,
     @Body(new UpdateCoursePipe()) body: UpdateCourseRequest,
@@ -119,7 +120,7 @@ export class CoursesController {
   }
 
   @Delete(':id')
-  @UseGuards(CourseAuthGuard)
+  @UseGuards(CourseAuthGuard, CourseOwnerGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @Param('id') id: string,
@@ -127,6 +128,24 @@ export class CoursesController {
     @CurrentUser() user: AuthUser,
   ): Promise<void> {
     await this.courses.remove(validateCourseId(id), body, user);
+  }
+}
+
+@Controller('api/v1/admin/enrollment-statistics')
+@UseGuards(CourseAuthGuard)
+export class EnrollmentStatisticsController {
+  constructor(private readonly courses: CoursesService) {}
+
+  @Get()
+  async list(
+    @Query(new CourseQueryPipe()) query: PageQuery,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ) {
+    return {
+      data: await this.courses.enrollmentStatistics(query, user),
+      meta: { requestId: String(request.headers['x-request-id']) },
+    };
   }
 }
 
@@ -156,6 +175,19 @@ export class InstructorCoursesController {
   ): Promise<ApiResponse<PageData<CourseData>>> {
     return {
       data: await this.courses.listInstructorCourses(query, user),
+      meta: { requestId: String(request.headers['x-request-id']) },
+    };
+  }
+
+  @Get('course-work')
+  @UseGuards(CourseAuthGuard)
+  async listCourseWork(
+    @Query(new InstructorCourseQueryPipe()) query: InstructorCourseQuery,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ) {
+    return {
+      data: await this.courses.listInstructorCourseWork(query, user),
       meta: { requestId: String(request.headers['x-request-id']) },
     };
   }

@@ -4747,6 +4747,22 @@
       "CourseProgressData": {
         "type": "object",
         "properties": {
+          "certificateEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          },
+          "enrolledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "userId": {
             "type": "string",
             "format": "uuid"
@@ -4859,6 +4875,22 @@
       "CourseProgressSummary": {
         "type": "object",
         "properties": {
+          "certificateEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          },
+          "enrolledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "courseId": {
             "type": "string",
             "format": "uuid"
@@ -5642,6 +5674,85 @@
         ],
         "additionalProperties": false
       },
+      "CourseRevisionChangesPreview": {
+        "type": "object",
+        "properties": {
+          "revisionVersion": {
+            "type": "number",
+            "minimum": 0
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entityId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "entityType": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "CHAPTER"
+                    },
+                    {
+                      "type": "string",
+                      "const": "LESSON"
+                    },
+                    {
+                      "type": "string",
+                      "const": "LEARNING_ITEM"
+                    },
+                    {
+                      "type": "string",
+                      "const": "QUIZ"
+                    }
+                  ]
+                },
+                "changeType": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "ADDED"
+                    },
+                    {
+                      "type": "string",
+                      "const": "UPDATED"
+                    },
+                    {
+                      "type": "string",
+                      "const": "DELETED"
+                    }
+                  ]
+                },
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entityId",
+                "entityType",
+                "changeType",
+                "summary"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "policyChanges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "revisionVersion",
+          "changes",
+          "policyChanges"
+        ],
+        "additionalProperties": false
+      },
       "CourseRevisionData": {
         "type": "object",
         "properties": {
@@ -5742,6 +5853,26 @@
               {
                 "type": "string",
                 "const": "MIGRATE_AFFECTED_ITEMS"
+              }
+            ]
+          },
+          "rejectionReason": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "patchNote": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
               }
             ]
           }
@@ -7360,6 +7491,43 @@
         ],
         "additionalProperties": false
       },
+      "EnrollmentRestartAvailability": {
+        "type": "object",
+        "properties": {
+          "latest": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EnrollmentRestartData"
+              }
+            ]
+          }
+        },
+        "required": [
+          "latest"
+        ],
+        "additionalProperties": false
+      },
+      "EnrollmentRestartData": {
+        "type": "object",
+        "properties": {
+          "enrollmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contentVersion": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "enrollmentId",
+          "contentVersion"
+        ],
+        "additionalProperties": false
+      },
       "EnrollmentSnapshotData": {
         "type": "object",
         "properties": {
@@ -7635,6 +7803,105 @@
             "maximum": 100
           }
         },
+        "additionalProperties": false
+      },
+      "InstructorCourseWorkData": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstructorCourseWorkEntry"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "courseCount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "DRAFT": {
+                "type": "number",
+                "minimum": 0
+              },
+              "IN_REVIEW": {
+                "type": "number",
+                "minimum": 0
+              },
+              "PUBLISHED": {
+                "type": "number",
+                "minimum": 0
+              },
+              "REJECTED": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "DRAFT",
+              "IN_REVIEW",
+              "PUBLISHED",
+              "REJECTED"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total",
+          "courseCount",
+          "counts"
+        ],
+        "additionalProperties": false
+      },
+      "InstructorCourseWorkEntry": {
+        "type": "object",
+        "properties": {
+          "course": {
+            "$ref": "#/components/schemas/CourseData"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CourseRevisionData"
+              }
+            ]
+          },
+          "activeRevision": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CourseRevisionData"
+              }
+            ]
+          }
+        },
+        "required": [
+          "course",
+          "revision",
+          "activeRevision"
+        ],
         "additionalProperties": false
       },
       "InstructorQuizListItemData": {
@@ -8219,6 +8486,22 @@
                 "additionalProperties": false
               }
             ]
+          },
+          "certificateEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          },
+          "enrolledAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "userId": {
             "type": "string",

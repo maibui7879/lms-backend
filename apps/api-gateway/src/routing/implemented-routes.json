@@ -149,6 +149,25 @@
     }
   },
   {
+    "service": "course",
+    "method": "get",
+    "path": "/api/v1/admin/enrollment-statistics",
+    "access": "ADMIN",
+    "operationId": "course_EnrollmentStatisticsController_list",
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "number"
+        },
+        "limit": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
     "service": "identity",
     "method": "get",
     "path": "/api/v1/admin/users",
@@ -770,10 +789,43 @@
   {
     "service": "course",
     "method": "get",
+    "path": "/api/v1/course-revisions/{id}/changes/preview",
+    "access": "AUTHENTICATED",
+    "operationId": "course_RevisionMetadataController_previewChanges",
+    "success": 200
+  },
+  {
+    "service": "course",
+    "method": "get",
+    "path": "/api/v1/course-revisions/{id}/completion-policy",
+    "access": "AUTHENTICATED",
+    "operationId": "course_CompletionPolicyController_getRevisionPolicy",
+    "success": 200
+  },
+  {
+    "service": "course",
+    "method": "put",
+    "path": "/api/v1/course-revisions/{id}/completion-policy",
+    "access": "AUTHENTICATED",
+    "operationId": "course_CompletionPolicyController_updateRevisionPolicy",
+    "success": 200,
+    "bodySchema": {}
+  },
+  {
+    "service": "course",
+    "method": "get",
     "path": "/api/v1/course-revisions/{id}/outline",
     "access": "AUTHENTICATED",
     "operationId": "course_CourseRevisionsController_getRevisionOutline",
     "success": 200
+  },
+  {
+    "service": "course",
+    "method": "get",
+    "path": "/api/v1/course-revisions/{id}/review-readiness",
+    "access": "AUTHENTICATED",
+    "operationId": "course_CourseRevisionsController_checkRevisionReviewReadiness",
+    "success": 204
   },
   {
     "service": "course",
@@ -1134,6 +1186,22 @@
   },
   {
     "service": "course",
+    "method": "post",
+    "path": "/api/v1/courses/{id}/enrollments/{enrollmentId}/restart",
+    "access": "AUTHENTICATED",
+    "operationId": "course_EnrollmentsController_restart",
+    "success": 201
+  },
+  {
+    "service": "course",
+    "method": "get",
+    "path": "/api/v1/courses/{id}/enrollments/restart",
+    "access": "AUTHENTICATED",
+    "operationId": "course_EnrollmentsController_restartAvailability",
+    "success": 200
+  },
+  {
+    "service": "course",
     "method": "get",
     "path": "/api/v1/courses/{id}/learner-reviews",
     "access": "PUBLIC",
@@ -1236,6 +1304,14 @@
     "operationId": "course_CourseReportsController_create",
     "success": 201,
     "bodySchema": {}
+  },
+  {
+    "service": "course",
+    "method": "get",
+    "path": "/api/v1/courses/{id}/review-readiness",
+    "access": "AUTHENTICATED",
+    "operationId": "course_CourseRevisionsController_checkCourseReviewReadiness",
+    "success": 204
   },
   {
     "service": "course",
@@ -1374,6 +1450,72 @@
     "querySchema": {
       "type": "object",
       "properties": {
+        "page": {
+          "type": "number"
+        },
+        "limit": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "service": "course",
+    "method": "get",
+    "path": "/api/v1/instructor/course-work",
+    "access": "AUTHENTICATED",
+    "operationId": "course_InstructorCoursesController_listCourseWork",
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "IN_REVIEW",
+            "PUBLISHED",
+            "REJECTED"
+          ]
+        },
+        "search": {
+          "type": "string"
+        },
+        "instructorId": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "BEGINNER",
+            "INTERMEDIATE",
+            "ADVANCED",
+            "ALL_LEVELS"
+          ]
+        },
+        "language": {
+          "type": "string"
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "createdAt",
+            "title"
+          ]
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
         "page": {
           "type": "number"
         },

@@ -67,6 +67,7 @@ export interface SchemaTypes {
   CourseReviewNotificationEvent: Contracts.CourseReviewNotificationEvent;
   CourseReviewedEvent: Contracts.CourseReviewedEvent;
   CourseRevisionChangeData: Contracts.CourseRevisionChangeData;
+  CourseRevisionChangesPreview: Contracts.CourseRevisionChangesPreview;
   CourseRevisionData: Contracts.CourseRevisionData;
   CourseRevisionStatus: Contracts.CourseRevisionStatus;
   CourseSkillData: Contracts.CourseSkillData;
@@ -102,11 +103,15 @@ export interface SchemaTypes {
   EnrollmentCreatedPayload: Contracts.EnrollmentCreatedPayload;
   EnrollmentCreatedV2Event: Contracts.EnrollmentCreatedV2Event;
   EnrollmentData: Contracts.EnrollmentData;
+  EnrollmentRestartAvailability: Contracts.EnrollmentRestartAvailability;
+  EnrollmentRestartData: Contracts.EnrollmentRestartData;
   EnrollmentSnapshotData: Contracts.EnrollmentSnapshotData;
   EnrollmentStatus: Contracts.EnrollmentStatus;
   GradedAssessmentSummary: Contracts.GradedAssessmentSummary;
   GradingStatus: Contracts.GradingStatus;
   InstructorCourseQuery: Contracts.InstructorCourseQuery;
+  InstructorCourseWorkData: Contracts.InstructorCourseWorkData;
+  InstructorCourseWorkEntry: Contracts.InstructorCourseWorkEntry;
   InstructorQuizListItemData: Contracts.InstructorQuizListItemData;
   InstructorQuizQuery: Contracts.InstructorQuizQuery;
   IsoDateTime: Contracts.IsoDateTime;

@@ -32,10 +32,12 @@ import { learningItemData } from '../learning-items/learning-items.service';
 import { Lesson } from '../lessons/entities/lesson.entity';
 import { LearningItem } from '../learning-items/entities/learning-item.entity';
 import { DataSource, In, IsNull } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 import { CompletionPolicy } from '../completion-policy/entities/completion-policy.entity';
 import { persistNotificationRequested } from '../notifications/persist-notification-requested';
 import { persistReviewNotification } from '../notifications/persist-review-notification';
 import { recordRevisionPublication } from '../revision-metadata/record-revision-publication';
+import { CoursePatchNotice } from '../revision-metadata/entities';
 
 @Injectable()
 export class CourseRevisionsService {
@@ -250,7 +252,27 @@ export class CourseRevisionsService {
       skip: (page - 1) * limit,
       take: limit,
     });
-    return { items: rows.map(revisionData), page, limit, total };
+    const publishedIds = rows
+      .filter(({ status }) => status === 'PUBLISHED')
+      .map(({ id }) => id);
+    const notices = publishedIds.length
+      ? await this.dataSource.getRepository(CoursePatchNotice).find({
+          where: { courseId, revisionId: In(publishedIds) },
+          order: { publishedAt: 'ASC', id: 'ASC' },
+        })
+      : [];
+    const notes = new Map(
+      notices.map(({ revisionId, message }) => [revisionId, message]),
+    );
+    return {
+      items: rows.map((revision) => ({
+        ...revisionData(revision),
+        patchNote: notes.get(revision.id) ?? null,
+      })),
+      page,
+      limit,
+      total,
+    };
   }
 
   async getRevision(id: string, user: AuthUser): Promise<CourseRevisionData> {
@@ -309,12 +331,14 @@ export class CourseRevisionsService {
         'Only draft or rejected revisions can be submitted',
       );
     await this.dataSource.transaction(async (manager) => {
+      await this.assertReviewReady(manager, course, revision);
       const result = await manager.update(
         CourseRevision,
         { id, version: dto.expectedVersion, status: revision.status },
         {
           status: 'IN_REVIEW',
           submittedAt: new Date(),
+          rejectionReason: null,
           version: dto.expectedVersion + 1,
         },
       );
@@ -359,6 +383,8 @@ export class CourseRevisionsService {
           status: nextStatus,
           contentVersion: nextContentVersion,
           publishedAt: dto.decision === 'APPROVE' ? new Date() : null,
+          rejectionReason:
+            dto.decision === 'REJECT' ? (dto.reason ?? null) : null,
           version: dto.expectedVersion + 1,
         },
       );
@@ -487,6 +513,7 @@ export class CourseRevisionsService {
 
     const nextVersion = course.version + 1;
     await this.dataSource.transaction(async (manager) => {
+      await this.assertReviewReady(manager, course);
       const result = await manager.update(
         Course,
         {
@@ -510,6 +537,50 @@ export class CourseRevisionsService {
       });
     });
     return courseData(await this.courses.findOneByOrFail({ id }));
+  }
+
+  async checkReviewReadiness(id: string, user: AuthUser, isRevision = false) {
+    this.requireInstructor(user);
+    const revision = isRevision ? await this.findRevision(id) : undefined;
+    const course = await this.findCourse(revision?.courseId ?? id);
+    this.assertOwner(course, user);
+    await this.assertReviewReady(this.dataSource.manager, course, revision);
+  }
+
+  private async assertReviewReady(
+    manager: EntityManager,
+    course: Course,
+    revision?: CourseRevision,
+  ): Promise<void> {
+    const where = { courseId: course.id, revisionId: revision?.id ?? IsNull() };
+    const [chapters, lessons, policy] = await Promise.all([
+      manager.find(Chapter, { where, order: { order: 'ASC' } }),
+      manager.find(Lesson, { where, select: { chapterId: true } }),
+      revision
+        ? revision.completionPolicy
+        : manager.findOneBy(CompletionPolicy, {
+            courseId: course.id,
+            contentVersion: course.contentVersion,
+          }),
+    ]);
+    const chaptersWithLessons = new Set(
+      lessons.map(({ chapterId }) => chapterId),
+    );
+    const missing: string[] = [];
+    if (!chapters.length) missing.push('Khóa học chưa có chương.');
+    for (const chapter of chapters) {
+      if (!chaptersWithLessons.has(chapter.id))
+        missing.push(`Chương “${chapter.title}” chưa có bài học.`);
+      if (!chapter.endSectionQuiz)
+        missing.push(`Chương “${chapter.title}” chưa có Quiz cuối chương.`);
+    }
+    if (!policy) missing.push('Khóa học chưa lưu điều kiện hoàn thành.');
+    if (missing.length)
+      throw new ConflictException({
+        code: 'INVALID_COURSE_REQUIREMENTS',
+        message: 'Khóa học chưa đủ thông tin để gửi duyệt.',
+        details: { missing },
+      });
   }
 
   async reviewQueue(
@@ -727,5 +798,6 @@ export function revisionData(revision: CourseRevision): CourseRevisionData {
     version: revision.version,
     updateType: revision.updateType,
     migrationPolicy: revision.migrationPolicy,
+    rejectionReason: revision.rejectionReason ?? null,
   };
 }

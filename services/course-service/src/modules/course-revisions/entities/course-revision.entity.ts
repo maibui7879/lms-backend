@@ -38,6 +38,9 @@ export class CourseRevision {
   @Column({ type: 'timestamptz', nullable: true })
   publishedAt!: Date | null;
 
+  @Column({ type: 'text', nullable: true })
+  rejectionReason!: string | null;
+
   @Column({ type: 'integer', default: 1 })
   version!: number;
 
