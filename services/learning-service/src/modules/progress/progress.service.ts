@@ -1158,48 +1158,146 @@ export class ProgressService {
     courseId: string,
     context: CourseRequestContext,
   ): Promise<CourseChapterAccessData> {
-    for await (const enrollment of this.course.enrollments(context)) {
+    const enrollment = await this.findCourseEnrollment(courseId, context);
+    const { chapterAccess, completedLessons } = await this.courseState(
+      enrollment,
+      context,
+    );
+    return this.chapterSummary(enrollment, chapterAccess, completedLessons);
+  }
+
+  private async courseState(
+    enrollment: EnrollmentSnapshotData,
+    context: CourseRequestContext,
+  ) {
+    // The batch endpoint reads the pinned outline and policy in one DB snapshot.
+    const [[snapshot], migrations, completedLessons, items, attempts] =
+      await Promise.all([
+        this.course.structures([enrollment], context),
+        this.migrations.list(enrollment.courseId),
+        this.lessonCompletions.list(enrollment),
+        this.completions.list(enrollment),
+        this.assessments.list(enrollment),
+      ]);
+    if (!snapshot || !this.matchesVersion(enrollment, snapshot))
+      throw apiError(
+        'CONTENT_VERSION_MISMATCH',
+        'The enrolled course version is unavailable',
+      );
+    const structure = applyItemMigrations(snapshot, enrollment, migrations);
+    const evidence = progressEvidence(structure, items, attempts);
+    return this.summarizeCourseProgress(
+      enrollment,
+      structure,
+      evidence,
+      completedLessons,
+    );
+  }
+
+  async getPlayerProgress(
+    courseId: string,
+    context: CourseRequestContext,
+    itemId?: string,
+  ) {
+    for await (const { enrollment, course } of this.course.enrolledCourses(
+      context,
+    )) {
       if (enrollment.courseId !== courseId) continue;
-      // The batch endpoint reads the pinned outline and policy in one DB snapshot.
-      const [[snapshot], migrations, completedLessons, items, attempts] =
-        await Promise.all([
-          this.course.structures([enrollment], context),
-          this.migrations.list(enrollment.courseId),
-          this.lessonCompletions.list(enrollment),
-          this.completions.list(enrollment),
-          this.assessments.list(enrollment),
-        ]);
-      if (!snapshot || !this.matchesVersion(enrollment, snapshot))
-        throw apiError(
-          'CONTENT_VERSION_MISMATCH',
-          'The enrolled course version is unavailable',
-        );
-      const structure = applyItemMigrations(snapshot, enrollment, migrations);
-      const evidence = progressEvidence(structure, items, attempts);
-      const allLessons = new Map(
-        this.orderedLessons(structure).map(({ lesson }) => [lesson.id, lesson]),
+      const [state, checkpoint] = await Promise.all([
+        this.courseState(enrollment, context),
+        this.resumes.find(enrollment),
+      ]);
+      const {
+        progress,
+        structure,
+        evidence,
+        chapterAccess,
+        lessonCompletions,
+      } = state;
+      const items = this.orderedItems(structure);
+      const accessible = (index: number) =>
+        index >= 0 &&
+        this.canAccessItem(structure, evidence, items, index, chapterAccess);
+      const saved = checkpoint
+        ? items.findIndex(
+            ({ item, lessonId }) =>
+              item.id === checkpoint.learningItemId &&
+              lessonId === checkpoint.lessonId,
+          )
+        : -1;
+      const resume =
+        checkpoint &&
+        accessible(saved) &&
+        (checkpoint.migrationCount ?? 0) >=
+          (evidence.invalidatedGenerations.get(checkpoint.learningItemId) ?? 0)
+          ? this.resumeData(enrollment, checkpoint)
+          : null;
+      const index = itemId
+        ? items.findIndex(({ item }) => item.id === itemId)
+        : resume
+          ? saved
+          : items.findIndex((_, i) => accessible(i));
+      if (itemId && index < 0)
+        throw apiError('NOT_FOUND', 'Item not found in this course');
+      const active = accessible(index) ? items[index] : undefined;
+      const chapter = structure.outline.chapters.find(
+        (c) => c.id === active?.chapterId,
       );
-      const completedLessonIds = new Set(
-        completedLessons
-          .filter(({ lessonId, completedAt, migrationCount }) => {
-            const lesson = allLessons.get(lessonId);
-            return (
-              lesson &&
-              lessonCompletionValid(
+      const lesson = chapter?.lessons.find((l) => l.id === active?.lessonId);
+      const completion = lessonCompletions.find(
+        (c) => c.lessonId === active?.lessonId,
+      );
+      const chapters = chapterAccess.map(
+        ({ chapterId, status, reason, lessons }) => {
+          const meta = structure.outline.chapters.find(
+            (c) => c.id === chapterId,
+          )!;
+          return {
+            id: chapterId,
+            title: meta.title,
+            endSectionQuiz: meta.endSectionQuiz,
+            locked: status === 'LOCKED',
+            lockReason: reason,
+            completed: status === 'COMPLETED',
+            lessons: lessons.map(({ id, title, items }) => ({
+              id,
+              title,
+              items: items.map(({ id, title, type, required }) => ({
+                id,
+                title,
+                type,
+                required,
+              })),
+            })),
+          };
+        },
+      );
+      return {
+        ...progress,
+        player: {
+          title: course.title,
+          chapters,
+          resume,
+          locked: index >= 0 && !active,
+          selected:
+            active && chapter && lesson
+              ? {
+                  item: active.item,
+                  chapterTitle: chapter.title,
+                  lessonTitle: lesson.title,
+                }
+              : null,
+          lessonProgress: lesson
+            ? this.lessonProgress(
+                enrollment,
                 lesson,
-                completedAt,
                 evidence,
-                migrationCount,
+                completion?.completedAt,
+                completion?.migrationCount,
               )
-            );
-          })
-          .map(({ lessonId }) => lessonId),
-      );
-      return this.chapterSummary(
-        enrollment,
-        this.chapterAccess(structure, evidence),
-        completedLessonIds,
-      );
+            : null,
+        },
+      };
     }
     throw apiError('ENROLLMENT_REQUIRED', 'Course access is required');
   }

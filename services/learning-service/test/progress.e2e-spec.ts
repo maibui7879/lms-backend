@@ -1,3 +1,4 @@
+import { LearningResumeRepository } from '../src/modules/progress/repositories/learning-resume.repository';
 import { bearerFor } from './fixtures/identity-auth';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -233,9 +234,16 @@ describe('Learning progress (e2e)', () => {
           await Promise.resolve();
           if (userId === enrollment.userId) yield enrollment;
         },
+        async *enrolledCourses({ userId }: { userId: string }) {
+          await Promise.resolve();
+          if (userId === enrollment.userId)
+            yield { enrollment, course: { title: 'Test' } };
+        },
         structure: () => Promise.resolve(structure),
         structures: () => Promise.resolve([structure]),
       })
+      .overrideProvider(LearningResumeRepository)
+      .useValue({ find: () => Promise.resolve(null) })
       .overrideProvider(ItemCompletionsRepository)
       .useValue({
         list: ({ enrollmentId, contentVersion }: typeof enrollment) =>
@@ -637,6 +645,44 @@ describe('Learning progress (e2e)', () => {
       }),
       expect.any(Function),
     );
+  });
+
+  it('returns only accessible player content and refreshes access after completion', async () => {
+    structure.completionPolicy.chapterPolicies[0].requiredAssessments = [];
+    const get = (itemId?: string, user: 'studentB' | 'studentA' = 'studentB') =>
+      request(app.getHttpServer())
+        .get(progressPath)
+        .query({ includePlayer: true, itemId })
+        .set('Authorization', bearerFor(user));
+    await get(video.id, 'studentA').expect(403);
+    const initial = await get().expect(200);
+    expect(initial.body.data.player.selected.item.id).toBe(video.id);
+    expect(initial.body.data.player.lessonProgress.lessonId).toBe(
+      video.lessonId,
+    );
+    const locked = await get(reading.id).expect(200);
+    expect(locked.body.data.player).toMatchObject({
+      locked: true,
+      selected: null,
+      lessonProgress: null,
+    });
+    expect(
+      Object.keys(
+        locked.body.data.player.chapters[1].lessons[0].items[0],
+      ).sort(),
+    ).toEqual(['id', 'required', 'title', 'type']);
+    await put(video.id).expect(200);
+    const next = await get(reading.id).expect(200);
+    expect(next.body.data.player.selected.item.id).toBe(reading.id);
+    expect(next.body.data.player.chapters[0].completed).toBe(true);
+    expect(
+      (
+        await request(app.getHttpServer())
+          .get(progressPath)
+          .set('Authorization', bearerFor('studentB'))
+          .expect(200)
+      ).body.data,
+    ).not.toHaveProperty('player');
   });
 
   it('lists chapters in order and unlocks the next chapter when its prerequisite is complete', async () => {

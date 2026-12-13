@@ -91,16 +91,31 @@ export class ProgressController {
   @Get('courses/:id/progress')
   async getCourseProgress(
     @Param('id') id: string,
+    @Query('includePlayer') includePlayer: string | undefined,
+    @Query('itemId') itemId: string | undefined,
     @CurrentUser() user: AuthUser,
     @Headers('authorization') authorization: string,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ApiResponse<CourseProgressData>> {
     const context = contextFor(user, authorization, response);
+    const courseId = validateRequest('Uuid', id).toLowerCase();
+    if (
+      includePlayer !== undefined &&
+      includePlayer !== 'true' &&
+      includePlayer !== 'false'
+    )
+      throw apiError('VALIDATION_ERROR', 'Invalid includePlayer');
     return {
-      data: await this.progress.getCourseProgress(
-        validateRequest('Uuid', id).toLowerCase(),
-        context,
-      ),
+      data:
+        includePlayer === 'true'
+          ? await this.progress.getPlayerProgress(
+              courseId,
+              context,
+              itemId === undefined
+                ? undefined
+                : validateRequest('Uuid', itemId).toLowerCase(),
+            )
+          : await this.progress.getCourseProgress(courseId, context),
       meta: { requestId: context.requestId },
     };
   }
