@@ -12,7 +12,12 @@ import { APP_FILTER } from '@nestjs/core';
 import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { requestContext } from './common/request-context';
 import { CoursesModule } from './modules/courses/courses.module';
-import { databaseOptions, envFiles, validateEnvironment } from './config';
+import {
+  databaseOptions,
+  envFiles,
+  validateEnvironment,
+  warmConnections,
+} from './config';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 import { CourseRevisionsModule } from './modules/course-revisions/course-revisions.module';
 import { ChaptersModule } from './modules/chapters/chapters.module';
@@ -69,7 +74,9 @@ export class AppModule implements NestModule, OnApplicationBootstrap {
     // A single page fans out to concurrent reads. Warm existing pool capacity
     // once, without raising the pool limit or making readiness depend on it.
     await Promise.allSettled(
-      Array.from({ length: 3 }, () => this.database.query('SELECT 1')),
+      Array.from({ length: warmConnections }, () =>
+        this.database.query('SELECT 1'),
+      ),
     );
   }
 

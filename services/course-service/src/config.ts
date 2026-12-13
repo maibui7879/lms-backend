@@ -82,6 +82,8 @@ export function validateEnvironment(
   return { ...env, NODE_ENV: mode, PORT: Number(port) };
 }
 
+export const warmConnections = 3;
+
 export function databaseOptions(
   env: Record<string, unknown>,
 ): TypeOrmModuleOptions & { type: 'postgres'; url: string } {
@@ -124,11 +126,10 @@ export function databaseOptions(
     retryAttempts: 1,
     // Keep TLS parameters from the provider URL; never disable certificate verification here.
     logging: false,
-    // Reuse one established PostgreSQL connection across gaps between page views.
-    // Additional connections still expire after idle bursts.
+    // Keep the startup connections for parallel course and roster reads.
     extra: {
       connectionTimeoutMillis: 10000,
-      min: 1,
+      min: config.NODE_ENV === 'production' ? warmConnections : 1,
       idleTimeoutMillis: 120000,
     },
   };

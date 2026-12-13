@@ -451,46 +451,52 @@ export class CoursesService {
     limit: number,
     user: AuthUser,
   ): Promise<PageData<CourseLearnerData>> {
-    // Authorize, count and page in the same snapshot. The left join preserves
+    // Authorize, count and page in the same snapshot. The outer query preserves
     // ownership and the total even when the requested page has no learners.
-    const records = await this.enrollments.query<
-      (Enrollment & { instructorId: string; total: number })[]
+    // Send course metadata once and keep page rows compact across the DB link.
+    type LearnerRow = [string, string, Enrollment['status'], string, number];
+    const [course] = await this.enrollments.query<
+      {
+        courseId: string;
+        instructorId: string;
+        total: number;
+        learners: LearnerRow[] | null;
+      }[]
     >(
       `
       WITH roster AS MATERIALIZED (
-        SELECT e.id, e."courseId", e."userId", e.status, e."enrolledAt", e."contentVersion"
+        SELECT e.id, e."userId", e.status, e."enrolledAt", e."contentVersion"
         FROM enrollments e
         JOIN courses c ON c.id = e."courseId"
         WHERE c.id = $1 AND c."instructorId" = $2 AND e.status IN ('ACTIVE', 'COMPLETED')
       )
-      SELECT c."instructorId", (SELECT count(*)::int FROM roster) AS total, r.*
-      FROM courses c
-      LEFT JOIN (
-        SELECT * FROM roster ORDER BY "enrolledAt" DESC, id ASC LIMIT $3 OFFSET $4
-      ) r ON true
-      WHERE c.id = $1
-      ORDER BY r."enrolledAt" DESC, r.id ASC
+      SELECT c.id AS "courseId", c."instructorId", (SELECT count(*)::int FROM roster) AS total,
+        (SELECT json_agg(json_build_array(id, "userId", status, "enrolledAt", "contentVersion")
+                         ORDER BY "enrolledAt" DESC, id ASC)
+         FROM (SELECT * FROM roster ORDER BY "enrolledAt" DESC, id ASC LIMIT $3 OFFSET $4) page
+        ) AS learners
+      FROM courses c WHERE c.id = $1
       `,
       [id, user.id, limit, (page - 1) * limit],
     );
-    const first = records[0];
-    if (!first) throw new NotFoundException('Course not found');
-    if (first.instructorId !== user.id)
+    if (!course) throw new NotFoundException('Course not found');
+    if (course.instructorId !== user.id)
       throw new ForbiddenException('Course ownership required');
-    const rows = first.id ? records : [];
-    const total = first.total;
+    const { total, learners } = course;
     return {
-      items: rows.map((enrollment) => ({
-        userId: enrollment.userId,
-        enrollment: {
-          enrollmentId: enrollment.id,
-          courseId: enrollment.courseId,
-          userId: enrollment.userId,
-          status: enrollment.status,
-          enrolledAt: enrollment.enrolledAt.toISOString(),
-          contentVersion: enrollment.contentVersion,
-        },
-      })),
+      items: (learners ?? []).map(
+        ([enrollmentId, userId, status, enrolledAt, contentVersion]) => ({
+          userId,
+          enrollment: {
+            enrollmentId,
+            courseId: course.courseId,
+            userId,
+            status,
+            enrolledAt: new Date(enrolledAt).toISOString(),
+            contentVersion,
+          },
+        }),
+      ),
       page,
       limit,
       total,
