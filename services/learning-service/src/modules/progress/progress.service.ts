@@ -893,6 +893,7 @@ export class ProgressService {
     entries: { enrollment: EnrollmentSnapshotData; title: string }[],
     context: CourseRequestContext,
     includeChapters = false,
+    includeQuizzes = false,
   ) {
     if (!entries.length) return [];
     const [structures, rows] = await Promise.all([
@@ -930,6 +931,7 @@ export class ProgressService {
           result,
           checkpoint,
           includeChapters,
+          includeQuizzes,
         );
       },
     );
@@ -948,6 +950,7 @@ export class ProgressService {
     }: Awaited<ReturnType<ProgressService['readCourseProgress']>>,
     checkpoint: LearningResume | null,
     includeChapters = false,
+    includeQuizzes = false,
   ) {
     const allDone =
       progress.status === 'COMPLETED' &&
@@ -964,6 +967,47 @@ export class ProgressService {
         title,
         lastActivityAt,
         nextStep,
+        ...(includeQuizzes && {
+          quizReferences: structure.outline.chapters.flatMap((chapter) => {
+            const base = {
+              chapterTitle: chapter.title,
+              chapterItemId: chapter.lessons.find((l) => l.items.length)
+                ?.items[0]?.id,
+              locked:
+                chapterAccess.find((c) => c.chapterId === chapter.id)
+                  ?.status === 'LOCKED',
+            };
+            const refs = chapter.lessons.flatMap((lesson) =>
+              lesson.items.flatMap((item) =>
+                item.type === 'QUIZ'
+                  ? [
+                      {
+                        ...base,
+                        quizId: item.quizId,
+                        assessmentVersion: item.assessmentVersion,
+                        lessonTitle: lesson.title,
+                        itemId: lesson.items[0]?.id,
+                      },
+                    ]
+                  : [],
+              ),
+            );
+            const end = chapter.endSectionQuiz;
+            return end
+              ? [
+                  ...refs,
+                  {
+                    ...base,
+                    quizId: end.quizId,
+                    assessmentVersion: end.assessmentVersion,
+                    lessonTitle: null,
+                    itemId: chapter.lessons.find((l) => l.items.length)
+                      ?.items[0]?.id,
+                  },
+                ]
+              : refs;
+          }),
+        }),
         ...(includeChapters && {
           chapterAccess: this.chapterSummary(
             enrollment,

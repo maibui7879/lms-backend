@@ -36,6 +36,7 @@ export class DashboardController {
     @Headers('authorization') authorization: string,
     @Res({ passthrough: true }) response: Response,
     @Query('includeChapters') includeChapters?: string,
+    @Query('includeQuizzes') includeQuizzes?: string,
   ): Promise<ApiResponse<LearningDashboardData>> {
     if (user.status !== 'ACTIVE')
       throw apiError('FORBIDDEN', 'An active account is required');
@@ -58,15 +59,17 @@ export class DashboardController {
       enrolled,
       context,
       includeChapters === 'true',
+      includeQuizzes === 'true',
     );
     const courses = entries.map((entry) => entry.course);
     const recentQuizzes = entries.flatMap((entry) => entry.recentQuizzes);
 
-    courses.sort(
-      (a, b) =>
-        Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt) ||
-        a.courseId.localeCompare(b.courseId),
-    );
+    if (includeQuizzes !== 'true')
+      courses.sort(
+        (a, b) =>
+          Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt) ||
+          a.courseId.localeCompare(b.courseId),
+      );
     recentQuizzes.sort(sortRecentQuizzes);
     return {
       data: {
