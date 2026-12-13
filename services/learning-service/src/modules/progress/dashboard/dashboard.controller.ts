@@ -47,7 +47,10 @@ export class DashboardController {
     for await (const { enrollment, course } of this.course.enrolledCourses(
       context,
     )) {
-      enrolled.push({ enrollment, title: course.title });
+      enrolled.push({
+        enrollment: { ...enrollment, publishedVersion: course.contentVersion },
+        title: course.title,
+      });
     }
     const entries = await this.progress.dashboardCoursesBatch(
       enrolled,
