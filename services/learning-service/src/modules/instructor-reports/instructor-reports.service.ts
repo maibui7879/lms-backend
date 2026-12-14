@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { Injectable } from '@nestjs/common';
 import type {
   CourseLearningStructure,
@@ -11,18 +13,19 @@ import type {
   LearningPercentBand,
   LearningReportDateQuery,
   LearningStatisticsData,
+  LearningReportOverviewData,
   LearningWeakSkillsData,
   PageData,
   PageQuery,
 } from '@lms/contracts';
 import { apiError } from '../../common/api-error';
-import { LearningDatabase } from '../../database/learning-database';
-import { readReportEvidence } from '../../database/report-evidence';
+import { IdentityClient } from '../../integrations/identity.client';
 import { CourseClient } from '../../integrations/course.client';
 import type { CourseRequestContext } from '../../integrations/course.client';
 import { MasteryService } from '../mastery/mastery.service';
 import { ProgressService } from '../progress/progress.service';
 import { hasSkillEvidence } from '../recommendations/rules/weak-skills';
+import type { CourseLearnerData } from '@lms/contracts';
 
 function summarize({
   userId,
@@ -106,26 +109,92 @@ export class InstructorReportsService {
     private readonly course: CourseClient,
     private readonly progress: ProgressService,
     private readonly mastery: MasteryService,
-    private readonly database: LearningDatabase,
+    private readonly identity: IdentityClient,
   ) {}
+
+  private async pageNames(
+    rows: CourseLearnerData[],
+    context: CourseRequestContext,
+  ) {
+    // Only resolve IDs from the authorized Course roster, never caller-supplied IDs.
+    return this.identity
+      .learnerNames(
+        rows.map((row) => row.userId),
+        context.requestId,
+      )
+      .catch(() => new Map<string, string>());
+  }
+
+  async overview(
+    courseId: string,
+    query: LearningReportDateQuery,
+    context: CourseRequestContext,
+  ): Promise<LearningReportOverviewData> {
+    const included = inRange(query);
+    const current = this.course.getCourse(courseId, context);
+    const [course, cohort] = await Promise.all([
+      current,
+      this.rosterRows(courseId, context),
+    ]);
+    if (
+      course.status !== 'PUBLISHED' ||
+      course.moderationStatus === 'SUSPENDED'
+    )
+      throw apiError('FORBIDDEN', 'Reports require an approved course');
+    const [names, results] = await Promise.all([
+      this.pageNames(cohort.learners.slice(0, 20), context),
+      this.progress.reportingProgressBatch(
+        cohort.learners.map((row) => row.enrollment),
+        context,
+        cohort.structures,
+      ),
+    ]);
+    return {
+      statistics: this.aggregateStatistics(courseId, results),
+      analytics: this.aggregateAnalytics(courseId, results, included),
+      learners: {
+        page: 1,
+        limit: 20,
+        total: results.length,
+        items: results
+          .slice(0, 20)
+          .map(({ progress }) => ({
+            ...summarize(progress),
+            displayName: names.get(progress.userId) ?? null,
+          })),
+      },
+    };
+  }
 
   async list(
     courseId: string,
     query: Required<PageQuery>,
     context: CourseRequestContext,
   ): Promise<PageData<LearnerProgressSummary>> {
-    const { items, ...page } = await this.course.learnerPage(
-      courseId,
-      context,
-      query,
-    );
-    const results = await this.progress.reportingProgressBatch(
-      await this.entries(
+    const offset = (query.page - 1) * query.limit;
+    // Reuse the authorized first 100 rows across the initial table and charts.
+    const head =
+      offset + query.limit <= 100
+        ? await this.learnerPage(courseId, context, { page: 1, limit: 100 })
+        : null;
+    const { items, ...page } = head
+      ? {
+          ...head,
+          ...query,
+          items: head.items.slice(offset, offset + query.limit),
+        }
+      : await this.learnerPage(courseId, context, query);
+    const [names, results] = await Promise.all([
+      this.pageNames(items, context),
+      this.progress.reportingProgressBatch(
         items.map((i) => i.enrollment),
         context,
       ),
-    );
-    const summaries = results.map(({ progress }) => summarize(progress));
+    ]);
+    const summaries = results.map(({ progress }) => ({
+      ...summarize(progress),
+      displayName: names.get(progress.userId) ?? null,
+    }));
     return { ...page, items: summaries };
   }
 
@@ -134,10 +203,12 @@ export class InstructorReportsService {
     userId: string,
     context: CourseRequestContext,
   ): Promise<LearnerProgressDetail> {
-    for await (const learner of this.roster(courseId, context)) {
+    for await (const learner of this.readRoster(courseId, context)) {
       if (learner.userId !== userId) continue;
       const { enrollment } = learner;
-      const snapshot = await this.course.structure(enrollment, context);
+      const snapshot = this.progress
+        .reportStructures([enrollment], context)
+        .then(([row]) => row!);
       const { progress, ...detail } = await this.progress.reportingDetail(
         enrollment,
         snapshot,
@@ -153,16 +224,23 @@ export class InstructorReportsService {
     context: CourseRequestContext,
   ): Promise<LearningStatisticsData> {
     const included = inRange(query);
+    const cohort = await this.rosterRows(courseId, context);
+    const enrollments = cohort.learners.map((r) => r.enrollment);
+    const results = await this.progress.reportingProgressBatch(
+      enrollments.filter((e) => included(e.enrolledAt)),
+      context,
+      cohort.structures,
+    );
+    return this.aggregateStatistics(courseId, results);
+  }
+
+  private aggregateStatistics(
+    courseId: string,
+    results: Awaited<ReturnType<ProgressService['reportingProgressBatch']>>,
+  ): LearningStatisticsData {
     let enrolledCount = 0;
     let completedCount = 0;
     let totalProgress = 0;
-    const enrollments = await this.enrollments(courseId, context);
-    const results = await this.progress.reportingProgressBatch(
-      await this.entries(
-        enrollments.filter((e) => included(e.enrolledAt)),
-        context,
-      ),
-    );
     for (const { progress } of results) {
       enrolledCount++;
       totalProgress += progress.lessonProgressPercent;
@@ -192,27 +270,17 @@ export class InstructorReportsService {
       string,
       Omit<LearningWeakSkillsData['skills'][number], 'weakRatePercent'>
     >();
-    const entries = await this.entries(
-      await this.enrollments(courseId, context),
-      context,
-    );
-    const rows = entries.length
-      ? await this.database.readSnapshot(async (manager, asOf) => {
-          now = asOf;
-          return readReportEvidence(
-            manager,
-            entries.map((e) => e.enrollment),
-            asOf,
-            'skills',
-          );
-        })
-      : [];
+    const cohort = await this.rosterRows(courseId, context);
+    const enrollments = cohort.learners.map((r) => r.enrollment);
+    const { snapshots, rows, asOf } =
+      await this.progress.reportingEvidenceBatch(enrollments, context);
+    now = asOf;
     for (const [index, row] of rows.entries()) {
       enrolledCount++;
       const { currentSkills: skills, courseSkills } =
         this.mastery.reportingEvidence(
           row.enrollment,
-          entries[index]!.snapshot,
+          snapshots[index]!,
           row.migrations,
           row.attempts,
           row.skills,
@@ -262,12 +330,9 @@ export class InstructorReportsService {
     context: CourseRequestContext,
   ): Promise<LearningAnalyticsData> {
     const included = inRange(query);
-    const scores = new Map<string, ScoreSeries>();
-    const lessonProgressDistribution = bands();
-    const lessonDays = new Map<string, number>();
-    let enrolledCount = 0;
     const enrollments: EnrollmentSnapshotData[] = [];
-    for await (const learner of this.roster(courseId, context)) {
+    const cohort = await this.rosterRows(courseId, context);
+    for (const learner of cohort.learners) {
       if (query.classId && learner.classId === undefined)
         throw apiError(
           'SERVICE_UNAVAILABLE',
@@ -278,8 +343,23 @@ export class InstructorReportsService {
       enrollments.push(learner.enrollment);
     }
     const results = await this.progress.reportingProgressBatch(
-      await this.entries(enrollments, context),
+      enrollments,
+      context,
+      cohort.structures,
     );
+    return this.aggregateAnalytics(courseId, results, included, query);
+  }
+
+  private aggregateAnalytics(
+    courseId: string,
+    results: Awaited<ReturnType<ProgressService['reportingProgressBatch']>>,
+    included: ReturnType<typeof inRange>,
+    query: LearningAnalyticsQuery = {},
+  ): LearningAnalyticsData {
+    const scores = new Map<string, ScoreSeries>();
+    const lessonProgressDistribution = bands();
+    const lessonDays = new Map<string, number>();
+    let enrolledCount = 0;
     for (const { progress, finishedLessons, evidence } of results) {
       enrolledCount++;
       countBand(lessonProgressDistribution, progress.lessonProgressPercent);
@@ -329,54 +409,113 @@ export class InstructorReportsService {
     };
   }
 
-  private snapshots(context: CourseRequestContext) {
-    const values = new Map<number, Promise<CourseLearningStructure>>();
-    return (enrollment: EnrollmentSnapshotData) => {
-      let snapshot = values.get(enrollment.contentVersion);
-      if (!snapshot) {
-        snapshot = this.course.structure(enrollment, context);
-        values.set(enrollment.contentVersion, snapshot);
-      }
-      return snapshot;
-    };
-  }
-
-  private async entries(
-    enrollments: EnrollmentSnapshotData[],
+  // Share only concurrent reads with identical Course permissions and pagination.
+  private readonly pages = new Map<
+    string,
+    ReturnType<CourseClient['learnerPage']>
+  >();
+  private learnerPage(
+    courseId: string,
     context: CourseRequestContext,
+    query: Required<PageQuery>,
   ) {
-    const snapshotFor = this.snapshots(context);
-    return Promise.all(
-      enrollments.map(async (enrollment) => ({
-        enrollment,
-        snapshot: await snapshotFor(enrollment),
-      })),
-    );
+    const session = createHash('sha256')
+      .update(context.authorization)
+      .digest('hex');
+    const key = [
+      session,
+      context.userId,
+      courseId,
+      query.page,
+      query.limit,
+    ].join(':');
+    const active = this.pages.get(key);
+    if (active) return active;
+    const request = this.course
+      .learnerPage(courseId, context, query)
+      .finally(() => this.pages.delete(key));
+    this.pages.set(key, request);
+    return request;
   }
 
-  private async enrollments(courseId: string, context: CourseRequestContext) {
-    const values: EnrollmentSnapshotData[] = [];
-    for await (const { enrollment } of this.roster(courseId, context))
-      values.push(enrollment);
-    return values;
+  private readonly cohorts = new Map<
+    string,
+    Promise<{
+      learners: CourseLearnerData[];
+      structures: Map<string, Promise<CourseLearningStructure>>;
+    }>
+  >();
+  private rosterRows(courseId: string, context: CourseRequestContext) {
+    const key = createHash('sha256')
+      .update(JSON.stringify([courseId, context.userId, context.authorization]))
+      .digest('hex');
+    const active = this.cohorts.get(key);
+    if (active) return active;
+    const read = (async () => {
+      const rows: CourseLearnerData[] = [];
+      const structures = new Map<string, Promise<CourseLearningStructure>>();
+      // Read only versions present in the authorized roster. The batch query
+      // runs alongside Learning evidence without competing for the roster connection.
+      const preload = (items: CourseLearnerData[]) => {
+        const missing = [
+          ...new Map(
+            items.map(
+              ({ enrollment: e }) =>
+                [e.courseId + ':' + e.contentVersion, e] as const,
+            ),
+          ),
+        ].filter(([key]) => !structures.has(key));
+        if (!missing.length) return;
+        const batch = this.progress.reportStructures(
+          missing.map(([, e]) => e),
+          context,
+        );
+        for (const [index, [key]] of missing.entries()) {
+          const request = batch.then((r) => r[index]!);
+          void request.catch(() => {});
+          structures.set(key, request);
+        }
+      };
+      for await (const learner of this.readRoster(courseId, context, preload))
+        rows.push(learner);
+      return { learners: rows, structures };
+    })().finally(() => this.cohorts.delete(key));
+    this.cohorts.set(key, read);
+    return read;
   }
-
-  private async *roster(courseId: string, context: CourseRequestContext) {
+  private async *readRoster(
+    courseId: string,
+    context: CourseRequestContext,
+    onPage?: (items: CourseLearnerData[]) => void,
+  ) {
     const seen = new Set<string>();
     const limit = 100;
+    // Read the first two pages together. Every request still checks Course
+    // ownership, and the normal total/duplicate checks validate both responses.
+    const head = this.learnerPage(courseId, context, { page: 1, limit });
+    const following = onPage
+      ? this.learnerPage(courseId, context, { page: 2, limit }).then(
+          (value) => ({ value }),
+          (error: unknown) => ({ error }),
+        )
+      : undefined;
     let expectedTotal: number | undefined;
     for (let page = 1; ; page++) {
-      const { items, total } = await this.course.learnerPage(
-        courseId,
-        context,
-        { page, limit },
-      );
+      const next = page === 2 ? await following : undefined;
+      if (next && 'error' in next) throw next.error;
+      const { items, total } =
+        page === 1
+          ? await head
+          : next && 'value' in next
+            ? next.value
+            : await this.learnerPage(courseId, context, { page, limit });
       if (expectedTotal !== undefined && expectedTotal !== total)
         throw apiError(
           'SERVICE_UNAVAILABLE',
           'Course roster changed while reading',
         );
       expectedTotal = total;
+      onPage?.(items);
       for (const learner of items) {
         if (seen.has(learner.userId))
           throw apiError(

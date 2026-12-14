@@ -9,7 +9,7 @@ describe('Production internal JWT authorization', () => {
   const context = {
     getHandler: () => function getLearningStructure() {},
     switchToHttp: () => ({ getRequest: () => ({ headers }) }),
-  } as ExecutionContext;
+  } as unknown as ExecutionContext;
   const guard = new InternalServiceGuard();
   function token(extra: Record<string, unknown> = {}) {
     const now = Math.floor(Date.now() / 1000);
@@ -41,6 +41,20 @@ describe('Production internal JWT authorization', () => {
   });
   it('accepts a scoped short-lived Learning token for Course', () => {
     expect(guard.canActivate(context)).toBe(true);
+  });
+  it('requires the batch scope and Learning caller', () => {
+    const batch = {
+      ...context,
+      getHandler: () => function getLearningStructures() {},
+    } as ExecutionContext;
+    expect(() => guard.canActivate(batch)).toThrow();
+    headers.authorization = token({ scope: 'getLearningStructures' });
+    expect(guard.canActivate(batch)).toBe(true);
+    headers.authorization = token({
+      scope: 'getLearningStructures',
+      sub: 'quiz-service',
+    });
+    expect(() => guard.canActivate(batch)).toThrow();
   });
   it.each([
     { aud: 'quiz-service' },

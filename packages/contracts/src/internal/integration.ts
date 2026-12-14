@@ -39,6 +39,9 @@ export type CourseContentReference = CourseContentReferenceBase &
     | { placement: 'LESSON'; lessonId: Uuid; learningItemId: Uuid }
     | { placement: 'SECTION_END'; lessonId: null; learningItemId: null }
   );
+export interface CourseStructuresRequest {
+  snapshots: CourseContentReferenceQuery[];
+}
 export interface CourseLearningStructure {
   outline: CourseOutlineData;
   completionPolicy: CourseCompletionPolicy;
@@ -117,7 +120,15 @@ export type CourseProgressSummary = Omit<
   CourseProgressData,
   'userId' | 'enrollmentId'
 >;
+export interface LearnerNamesRequest {
+  userIds: Uuid[];
+}
+export interface LearnerName {
+  id: Uuid;
+  displayName: string;
+}
 export interface LearnerProgressSummary {
+  displayName?: string | null;
   userId: Uuid;
   progress: CourseProgressSummary;
 }

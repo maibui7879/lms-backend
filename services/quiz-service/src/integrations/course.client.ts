@@ -4,6 +4,7 @@ import { createInternalServiceToken } from '../common/auth/identity-service-toke
 import { fetchServiceGet, propagateBusinessError } from './service-http';
 import type {
   CourseOutlineData,
+  QuizData,
   CourseAccessData,
   CourseLearningStructure,
   CreateQuizRequest,
@@ -19,6 +20,67 @@ export interface CourseRequestContext {
 @Injectable()
 export class CourseClient {
   /** Course Service is the authority for the current course owner. */
+  async quizLocations(
+    rows: {
+      id: string;
+      courseId: string;
+      revisionId: string | null;
+      chapterId: string;
+      lessonId: string | null;
+      assessmentVersion: number;
+    }[],
+    context: CourseRequestContext,
+  ) {
+    const locations = new Map<
+      string,
+      {
+        courseTitle: string;
+        chapterTitle: string | null;
+        lessonTitle: string | null;
+      }
+    >();
+    for (let start = 0; start < rows.length; start += 20) {
+      const page = rows.slice(start, start + 20);
+      const refs = page
+        .map((r) =>
+          [
+            r.id,
+            r.courseId,
+            r.revisionId,
+            r.chapterId,
+            r.lessonId,
+            r.assessmentVersion,
+          ].join(':'),
+        )
+        .join(',');
+      const data = await this.get(
+        '/api/v1/instructor/quiz-locations?refs=' + encodeURIComponent(refs),
+        context,
+        'NOT_COURSE_OWNER',
+      );
+      if (!Array.isArray(data) || data.length !== page.length)
+        throw this.domainError(
+          'SERVICE_UNAVAILABLE',
+          'Incomplete quiz locations',
+        );
+      for (const { id, courseTitle, chapterTitle, lessonTitle } of data) {
+        if (
+          !page.some((r) => r.id === id) ||
+          locations.has(id) ||
+          typeof courseTitle !== 'string' ||
+          (chapterTitle !== null && typeof chapterTitle !== 'string') ||
+          (lessonTitle !== null && typeof lessonTitle !== 'string')
+        )
+          throw this.domainError(
+            'SERVICE_UNAVAILABLE',
+            'Invalid quiz location',
+          );
+        locations.set(id, { courseTitle, chapterTitle, lessonTitle });
+      }
+    }
+    return locations;
+  }
+
   async managedCourseIds(
     userId: string,
     context: CourseRequestContext,
@@ -362,6 +424,51 @@ export class CourseClient {
         'CONTENT_VERSION_MISMATCH',
         'Course does not reference this quiz assessment version',
       );
+  }
+
+  async quizEditor(quiz: QuizData, context: CourseRequestContext) {
+    const { courseId, revisionId } = quiz;
+    const query = revisionId
+      ? '&revisionId=' + encodeURIComponent(revisionId)
+      : '';
+    const raw = (await this.get(
+      '/api/v1/instructor/courses/' + courseId + '?editor=true' + query,
+      context,
+      'NOT_COURSE_OWNER',
+    )) as Record<string, unknown>;
+    try {
+      const course = parseContract('CourseData', raw.course);
+      if (course.id !== courseId || course.instructorId !== quiz.instructorId)
+        throw this.domainError('NOT_COURSE_OWNER', 'Course ownership required');
+      // A base Quiz refers to the live outline even if Course selected a pending draft.
+      if (!revisionId && raw.revision)
+        return {
+          course,
+          revision: null,
+          outline: await this.authoringOutline(courseId, null, context, false),
+        };
+      const revision = revisionId
+        ? parseContract('CourseRevisionData', raw.revision)
+        : null;
+      const outline = this.parseOutline(raw.outline, courseId);
+      if (
+        revision &&
+        (revision.courseId !== courseId ||
+          revision.id !== revisionId ||
+          outline.revisionId !== revisionId)
+      )
+        throw this.domainError(
+          'CONTENT_VERSION_MISMATCH',
+          'Unexpected course revision',
+        );
+      return { course, revision, outline };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw this.domainError(
+        'SERVICE_UNAVAILABLE',
+        'Invalid course editor data',
+      );
+    }
   }
 
   private async authoringOutline(

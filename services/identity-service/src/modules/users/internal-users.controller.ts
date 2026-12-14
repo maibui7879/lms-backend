@@ -1,10 +1,16 @@
 import {
+  BadRequestException,
+  Body,
+  HttpCode,
+  Post,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
   UseGuards,
 } from '@nestjs/common';
+import { isUUID } from 'class-validator';
+import type { LearnerNamesRequest } from '@lms/contracts';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   InternalApiGuard,
@@ -24,6 +30,21 @@ export class InternalUsersController {
   @ApiOperation({ summary: 'Get active administrator IDs for notifications' })
   async getNotificationAdministrators() {
     return this.usersService.getNotificationAdministrators();
+  }
+
+  @Post('learner-names')
+  @HttpCode(200)
+  @InternalScope('getLearnerNames')
+  getLearnerNames(@Body() body: LearnerNamesRequest) {
+    const ids = body?.userIds;
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.length > 100 ||
+      !ids.every((id) => isUUID(id))
+    )
+      throw new BadRequestException('Expected 1–100 learner UUIDs');
+    return this.usersService.getLearnerNames(ids);
   }
 
   @Get(':id')

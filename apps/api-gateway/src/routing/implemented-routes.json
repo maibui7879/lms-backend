@@ -1728,6 +1728,14 @@
   {
     "service": "learning",
     "method": "get",
+    "path": "/api/v1/learning/courses/{id}/report-overview",
+    "access": "AUTHENTICATED",
+    "operationId": "learning_InstructorReportsController_overview",
+    "success": 200
+  },
+  {
+    "service": "learning",
+    "method": "get",
     "path": "/api/v1/learning/courses/{id}/resume",
     "access": "AUTHENTICATED",
     "operationId": "learning_ProgressController_getResume",
@@ -1860,6 +1868,17 @@
         "completed",
         "contentVersion"
       ]
+    },
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "courseId": {
+          "type": "string"
+        },
+        "contentVersion": {
+          "type": "number"
+        }
+      }
     }
   },
   {
@@ -1883,6 +1902,17 @@
         "completed",
         "contentVersion"
       ]
+    },
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "courseId": {
+          "type": "string"
+        },
+        "contentVersion": {
+          "type": "number"
+        }
+      }
     }
   },
   {
@@ -1891,7 +1921,18 @@
     "path": "/api/v1/learning/lessons/{id}/progress",
     "access": "AUTHENTICATED",
     "operationId": "learning_ProgressController_getLessonProgress",
-    "success": 200
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "courseId": {
+          "type": "string"
+        },
+        "contentVersion": {
+          "type": "number"
+        }
+      }
+    }
   },
   {
     "service": "learning",

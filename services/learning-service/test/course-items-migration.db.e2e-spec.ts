@@ -103,6 +103,7 @@ suite('Critical item migration with PostgreSQL and fake Course', () => {
       if (userId === enrollment.userId) yield { enrollment, course };
     },
     structure: () => Promise.resolve(structure),
+    structures: () => Promise.resolve([structure]),
     migrationContext: () => Promise.resolve(context),
   };
 

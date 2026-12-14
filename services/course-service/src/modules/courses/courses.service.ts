@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -130,29 +131,73 @@ export class CoursesService {
     }));
   }
 
-  async outline(id: string, user: AuthUser): Promise<CourseOutlineData> {
+  // The detail page needs titles only. Resolve the same enrollment snapshot as the player.
+  async outlineSummary(id: string, user: AuthUser) {
     const course = await this.findReadableCourse(id, user);
+    const where = {
+      courseId: id,
+      revisionId: course.publishedRevisionId ?? IsNull(),
+    };
+    const order = { order: 'ASC' } as const;
+    const [chapters, lessons] = await Promise.all([
+      this.chapters.find({ where, order, select: { id: true, title: true } }),
+      this.lessons.find({
+        where,
+        order,
+        select: { id: true, title: true, chapterId: true },
+      }),
+    ]);
+    const byChapter = new Map<string, Pick<Lesson, 'id' | 'title'>[]>();
+    for (const { id: lessonId, title, chapterId } of lessons) {
+      const group = byChapter.get(chapterId) ?? [];
+      group.push({ id: lessonId, title });
+      byChapter.set(chapterId, group);
+    }
+    return {
+      courseId: id,
+      contentVersion: course.contentVersion,
+      revisionId: course.publishedRevisionId ?? id,
+      chapters: chapters.map(({ id, title }) => ({
+        id,
+        title,
+        lessons: byChapter.get(id) ?? [],
+      })),
+    };
+  }
+
+  async outline(id: string, user: AuthUser): Promise<CourseOutlineData> {
+    return this.readOutline(await this.findReadableCourse(id, user));
+  }
+
+  private async readOutline(
+    course: Pick<Course, 'id' | 'publishedRevisionId' | 'contentVersion'>,
+    revision = false,
+  ): Promise<CourseOutlineData> {
+    const { id } = course;
+    const order = revision
+      ? ({ order: 'ASC', id: 'ASC' } as const)
+      : ({ order: 'ASC' } as const);
     const [chapters, lessons, items] = await Promise.all([
       this.chapters.find({
         where: {
           courseId: id,
           revisionId: course.publishedRevisionId ?? IsNull(),
         },
-        order: { order: 'ASC' },
+        order,
       }),
       this.lessons.find({
         where: {
           courseId: id,
           revisionId: course.publishedRevisionId ?? IsNull(),
         },
-        order: { order: 'ASC' },
+        order,
       }),
       this.items.find({
         where: {
           courseId: id,
           revisionId: course.publishedRevisionId ?? IsNull(),
         },
-        order: { order: 'ASC' },
+        order,
       }),
     ]);
     return {
@@ -169,7 +214,7 @@ export class CoursesService {
               .filter((item) => item.lessonId === lesson.id)
               .map((item) => ({
                 ...learningItemData(item),
-                contentVersion: course.contentVersion,
+                ...(revision ? {} : { contentVersion: course.contentVersion }),
               })),
           })),
       })),
@@ -245,6 +290,66 @@ export class CoursesService {
       limit,
       total,
     };
+  }
+
+  // Direct IDs win. Cloned locations must match the quiz and version uniquely.
+  async quizLocations(refs: string, user: AuthUser) {
+    this.requireInstructor(user);
+    const rows = typeof refs === 'string' ? refs.split(',') : [];
+    if (!rows.length || rows.length > 20)
+      throw new BadRequestException('Invalid quiz location batch');
+    const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+    const keys = rows.map((row) => {
+      const fields = row.split(':');
+      const [id, course, revision, chapter, lesson, version] = fields;
+      if (
+        fields.length !== 6 ||
+        ![id, course, chapter, revision || id, lesson || id].every((value) =>
+          uuid.test(value),
+        ) ||
+        !/^[1-9][0-9]*$/.test(version) ||
+        !Number.isSafeInteger(Number(version))
+      )
+        throw new BadRequestException('Invalid quiz reference');
+      return {
+        id,
+        course,
+        revision: revision || null,
+        chapter,
+        lesson: lesson || null,
+        version,
+      };
+    });
+    return this.repository.manager.query<
+      {
+        id: string;
+        courseTitle: string;
+        chapterTitle: string | null;
+        lessonTitle: string | null;
+      }[]
+    >(
+      `
+      SELECT q.id,c.title AS "courseTitle",pos.chapter AS "chapterTitle",pos.lesson AS "lessonTitle"
+      FROM jsonb_to_recordset($1::jsonb) AS q(id uuid,course uuid,revision uuid,chapter uuid,lesson uuid,version text)
+      JOIN courses c ON c.id=q.course AND c."instructorId"=$2
+      LEFT JOIN LATERAL (
+        SELECT candidates.* FROM (
+          SELECT ch.title AS chapter,l.title AS lesson,count(*) OVER () AS matches,
+                 (ch.id=q.chapter AND l.id IS NOT DISTINCT FROM q.lesson) AS direct
+          FROM chapters ch
+          LEFT JOIN lessons l ON q.lesson IS NOT NULL AND l."chapterId"=ch.id
+            AND l."courseId"=c.id AND l."revisionId" IS NOT DISTINCT FROM ch."revisionId"
+          WHERE ch."courseId"=c.id AND ch."revisionId" IS NOT DISTINCT FROM COALESCE(q.revision,c."publishedRevisionId")
+            AND ((ch.id=q.chapter AND l.id IS NOT DISTINCT FROM q.lesson)
+              OR (q.lesson IS NULL AND ch."endSectionQuiz"->>'quizId'=q.id::text AND ch."endSectionQuiz"->>'assessmentVersion'=q.version)
+              OR EXISTS (SELECT 1 FROM learning_items i WHERE i."lessonId"=l.id AND i."courseId"=c.id
+                AND i."revisionId" IS NOT DISTINCT FROM ch."revisionId" AND i.type='QUIZ'
+                AND i."quizId"=q.id AND i."assessmentVersion"::text=q.version))
+        ) candidates WHERE direct OR matches=1
+      ) pos ON true
+    `,
+      [JSON.stringify(keys), user.id],
+    );
   }
 
   async listInstructorCourses(
@@ -410,36 +515,93 @@ export class CoursesService {
     );
   }
 
+  // INS requests both leading pages concurrently. Share only an in-flight
+  // query for the same owner and course, never cache a completed roster.
+  private readonly rosterReads = new Map<
+    string,
+    Promise<PageData<CourseLearnerData>>
+  >();
+
   async listLearners(
     id: string,
     query: PageQuery,
     user: AuthUser,
   ): Promise<PageData<CourseLearnerData>> {
     this.requireInstructor(user);
-    const course = await this.repository.findOneBy({ id });
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    if (limit !== 100 || page > 2)
+      return this.readLearnerPage(id, page, limit, user);
+
+    const key = JSON.stringify([user.id, id]);
+    let pending = this.rosterReads.get(key);
+    if (!pending) {
+      pending = this.readLearnerPage(id, 1, 2 * limit, user).finally(() =>
+        this.rosterReads.delete(key),
+      );
+      this.rosterReads.set(key, pending);
+    }
+    const { items, total } = await pending;
+    return {
+      items: items.slice((page - 1) * limit, page * limit),
+      total,
+      page,
+      limit,
+    };
+  }
+
+  private async readLearnerPage(
+    id: string,
+    page: number,
+    limit: number,
+    user: AuthUser,
+  ): Promise<PageData<CourseLearnerData>> {
+    // Authorize, count and page in the same snapshot. The outer query preserves
+    // ownership and the total even when the requested page has no learners.
+    // Send course metadata once and keep page rows compact across the DB link.
+    type LearnerRow = [string, string, Enrollment['status'], string, number];
+    const [course] = await this.enrollments.query<
+      {
+        courseId: string;
+        instructorId: string;
+        total: number;
+        learners: LearnerRow[] | null;
+      }[]
+    >(
+      `
+      WITH roster AS MATERIALIZED (
+        SELECT e.id, e."userId", e.status, e."enrolledAt", e."contentVersion"
+        FROM enrollments e
+        JOIN courses c ON c.id = e."courseId"
+        WHERE c.id = $1 AND c."instructorId" = $2 AND e.status IN ('ACTIVE', 'COMPLETED')
+      )
+      SELECT c.id AS "courseId", c."instructorId", (SELECT count(*)::int FROM roster) AS total,
+        (SELECT json_agg(json_build_array(id, "userId", status, "enrolledAt", "contentVersion")
+                         ORDER BY "enrolledAt" DESC, id ASC)
+         FROM (SELECT * FROM roster ORDER BY "enrolledAt" DESC, id ASC LIMIT $3 OFFSET $4) page
+        ) AS learners
+      FROM courses c WHERE c.id = $1
+      `,
+      [id, user.id, limit, (page - 1) * limit],
+    );
     if (!course) throw new NotFoundException('Course not found');
     if (course.instructorId !== user.id)
       throw new ForbiddenException('Course ownership required');
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
-    const [rows, total] = await this.enrollments.findAndCount({
-      where: { courseId: id, status: In(['ACTIVE', 'COMPLETED']) },
-      order: { enrolledAt: 'DESC', id: 'ASC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    const { total, learners } = course;
     return {
-      items: rows.map((enrollment) => ({
-        userId: enrollment.userId,
-        enrollment: {
-          enrollmentId: enrollment.id,
-          courseId: enrollment.courseId,
-          userId: enrollment.userId,
-          status: enrollment.status,
-          enrolledAt: enrollment.enrolledAt.toISOString(),
-          contentVersion: enrollment.contentVersion,
-        },
-      })),
+      items: (learners ?? []).map(
+        ([enrollmentId, userId, status, enrolledAt, contentVersion]) => ({
+          userId,
+          enrollment: {
+            enrollmentId,
+            courseId: course.courseId,
+            userId,
+            status,
+            enrolledAt: new Date(enrolledAt).toISOString(),
+            contentVersion,
+          },
+        }),
+      ),
       page,
       limit,
       total,
@@ -477,12 +639,57 @@ export class CoursesService {
   }
 
   async getInstructorCourse(id: string, user: AuthUser): Promise<CourseData> {
+    return courseData(await this.ownedCourse(id, user));
+  }
+
+  async editor(id: string, user: AuthUser, revisionId?: string) {
+    const course = await this.ownedCourse(id, user);
+    let revision: CourseRevision | null = null;
+    if (revisionId) {
+      revision = await this.revisions.findOneBy({
+        id: revisionId,
+        courseId: id,
+      });
+      if (!revision) throw new NotFoundException('Course revision not found');
+    } else if (course.status === 'PUBLISHED') {
+      // Same priority as the instructor work list, without paging through history.
+      revision = await this.revisions
+        .createQueryBuilder('r')
+        .where('r."courseId" = :id', { id })
+        .andWhere(
+          `(r.status IN ('DRAFT','IN_REVIEW') OR (r.status='REJECTED' AND r."baseContentVersion"=:version))`,
+          { version: course.contentVersion },
+        )
+        .orderBy("(r.status='REJECTED')", 'ASC')
+        .addOrderBy('r.createdAt', 'DESC')
+        .addOrderBy('r.id', 'ASC')
+        .getOne();
+    }
+    const outline = revision
+      ? await this.readOutline(
+          {
+            id,
+            publishedRevisionId: revision.id,
+            contentVersion:
+              revision.contentVersion ?? revision.baseContentVersion,
+          },
+          true,
+        )
+      : await this.readOutline(course);
+    return {
+      course: courseData(course),
+      revision: revision ? revisionData(revision) : null,
+      outline,
+    };
+  }
+
+  private async ownedCourse(id: string, user: AuthUser) {
     this.requireInstructor(user);
     const course = await this.repository.findOneBy({ id });
     if (!course) throw new NotFoundException('Course not found');
     if (course.instructorId !== user.id)
       throw new ForbiddenException('Course ownership required');
-    return courseData(course);
+    return course;
   }
 
   async get(id: string): Promise<CourseData> {

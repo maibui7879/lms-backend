@@ -11,6 +11,9 @@ import type { App } from 'supertest/types';
 import type { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { createLearningDataSource } from '../src/database/learning-database';
+import { readDashboardEvidence } from '../src/database/dashboard-evidence';
+import { readInstructorEvidence } from '../src/database/instructor-evidence';
+import { readReportEvidence } from '../src/database/report-evidence';
 import { CourseSkill } from '../src/modules/mastery/entities/course-skill.entity';
 import { AssessmentAttempt } from '../src/modules/progress-sync/entities/assessment-attempt.entity';
 import { AssessmentSyncReceipt } from '../src/modules/progress-sync/entities/assessment-sync-receipt.entity';
@@ -50,6 +53,7 @@ suite(
     let wrongSnapshot = false;
     let malformedRoster = false;
     let includeClasses = true;
+    let coursePublished = true;
     let anEnrolledAt = an.courseLearner.enrollment.enrolledAt;
     let anCancelled = false;
     let snapshotVariant:
@@ -162,6 +166,13 @@ suite(
           limit: Number(url.searchParams.get('limit')),
         });
       }
+      if (url.pathname === `/api/v1/courses/${courseId}`) {
+        return send({
+          ...providers.course.publishedCourse,
+          id: courseId,
+          status: coursePublished ? 'PUBLISHED' : 'DRAFT',
+        });
+      }
       if (
         [courseId, fixture.emptyCourse.id].some(
           (id) => url.pathname === `/api/v1/courses/${id}/learners`,
@@ -202,6 +213,33 @@ suite(
           page,
           limit,
         });
+      }
+      if (
+        url.pathname === '/api/v1/internal/courses/structures' &&
+        incoming.method === 'POST'
+      ) {
+        if (incoming.headers.authorization !== `Bearer ${token}`)
+          return response.writeHead(401).end();
+        let body = '';
+        incoming.setEncoding('utf8');
+        incoming.on('data', (chunk: string) => {
+          body += chunk;
+        });
+        incoming.on('end', () => {
+          const { snapshots } = parseContract(
+            'CourseStructuresRequest',
+            JSON.parse(body),
+          );
+          if (snapshots.some((s) => s.courseId !== courseId))
+            return response.writeHead(404).end();
+          send(
+            snapshots.map(({ contentVersion: v }) => {
+              snapshotRequests.push(v);
+              return snapshot(wrongSnapshot ? v + 1 : v);
+            }),
+          );
+        });
+        return;
       }
       if (url.pathname === `/api/v1/internal/courses/${courseId}/structure`) {
         if (incoming.headers.authorization !== `Bearer ${token}`)
@@ -261,6 +299,7 @@ suite(
     beforeEach(async () => {
       wrongSnapshot = malformedRoster = false;
       includeClasses = true;
+      coursePublished = true;
       anEnrolledAt = an.courseLearner.enrollment.enrolledAt;
       anCancelled = false;
       snapshotVariant = 'normal';
@@ -270,7 +309,7 @@ suite(
           ...row,
           status: 'COMPLETED',
           enrollmentId: enrolledIds.an,
-          enrolledAt: new Date(legacyEnrollmentStart),
+          enrolledAt: () => `TIMESTAMPTZ '${legacyEnrollmentStart}'`,
           completedAt: new Date(row.completedAt),
         });
       }
@@ -278,7 +317,7 @@ suite(
         await source!.getRepository(LessonCompletion).insert({
           ...row,
           enrollmentId: enrolledIds.an,
-          enrolledAt: new Date(legacyEnrollmentStart),
+          enrolledAt: () => `TIMESTAMPTZ '${legacyEnrollmentStart}'`,
           completedAt: new Date(row.completedAt),
         });
       }
@@ -286,7 +325,7 @@ suite(
         await source!.getRepository(LearningResume).insert({
           ...row,
           enrollmentId: enrolledIds.an,
-          enrolledAt: new Date(legacyEnrollmentStart),
+          enrolledAt: () => `TIMESTAMPTZ '${legacyEnrollmentStart}'`,
           updatedAt: new Date(row.updatedAt),
         });
       }
@@ -348,6 +387,86 @@ suite(
       return event;
     }
 
+    it('INS overview equals the three individual APIs and rejects non-owners and unapproved courses', async () => {
+      const read = (suffix: string, actor = fixture.actors.owner) =>
+        request(app!.getHttpServer())
+          .get('/api/v1/learning/courses/' + courseId + '/' + suffix)
+          .set('Authorization', bearerFor(actor));
+      const overview = await read('report-overview').expect(200);
+      for (const name of [
+        'statistics',
+        'analytics',
+        'learners?page=1&limit=20',
+      ]) {
+        const response = await read(name).expect(200);
+        const key = name.split('?')[0];
+        const expected = { ...response.body.data };
+        const actual = { ...overview.body.data[key] };
+        delete expected.updatedAt;
+        delete actual.updatedAt;
+        expect(actual).toEqual(expected);
+      }
+      await read('report-overview', fixture.actors.otherInstructor).expect(403);
+      coursePublished = false;
+      await read('report-overview').expect(403);
+    });
+
+    it('INS single SQL preserves TypeORM values and evidence scoping', async () => {
+      await grade({});
+      const enrollments = [an, binh].map((person, index) => ({
+        ...person.courseLearner.enrollment,
+        courseId,
+        enrollmentId: index === 0 ? enrolledIds.an : enrolledIds.binh,
+      }));
+      const { asOf, rows } = await readInstructorEvidence(
+        source!.manager,
+        enrollments,
+      );
+      const previous = await readReportEvidence(
+        source!.manager,
+        enrollments,
+        asOf,
+        'progress',
+      );
+      const omit = (row: object, keys: string[]) =>
+        Object.fromEntries(
+          Object.entries(row).filter(([key]) => !keys.includes(key)),
+        );
+      expect(rows.map((row) => omit(row, ['skills']))).toEqual(
+        previous.map((row) => omit(row, ['skills'])),
+      );
+      const dashboard = await readDashboardEvidence(
+        source!.manager,
+        enrollments,
+      );
+      expect(
+        dashboard.map(({ checkpoint: _checkpoint, ...row }) => row),
+      ).toEqual(previous);
+      expect(dashboard[0]?.checkpoint).toMatchObject({
+        enrollmentId: enrolledIds.an,
+        positionSeconds: 30,
+        updatedAt: new Date(
+          fixture.learningRecords.resumeCheckpoints[0]!.updatedAt,
+        ),
+      });
+      expect(dashboard[1]?.checkpoint).toBeNull();
+      const previousSkills = await readReportEvidence(
+        source!.manager,
+        enrollments,
+        asOf,
+        'skills',
+      );
+      expect(rows.map((row) => omit(row, ['items', 'lessons']))).toEqual(
+        previousSkills.map((row) => omit(row, ['items', 'lessons'])),
+      );
+      expect(rows.flatMap((r) => r.attempts).length).toBeGreaterThan(0);
+      expect(
+        rows
+          .flatMap((r) => r.attempts)
+          .every((a) => a.gradedAt instanceof Date),
+      ).toBe(true);
+    });
+
     it('INS-03 uses approved fixture, returns paginated lesson progress and details per enrolled version', async () => {
       const first = await get('learners?page=1&limit=1').expect(200);
       const second = await get(
@@ -359,6 +478,9 @@ suite(
         progress: {
           ...fixture.expectedSummaries[learner].progress,
           courseId,
+          certificateEnabled: true,
+          enrolledAt:
+            fixture.learners[learner].courseLearner.enrollment.enrolledAt,
           updatedAt: new Date(
             fixture.expectedSummaries[learner].progress.updatedAt,
           ).toISOString(),
@@ -824,6 +946,7 @@ suite(
       });
       expect(detail.body).toMatchObject({
         data: {
+          progress,
           completedLessons: [
             { lessonId: lesson.lessonId },
             { lessonId: reading.id },

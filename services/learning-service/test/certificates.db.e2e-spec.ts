@@ -125,6 +125,21 @@ suite('Certificate API with PostgreSQL and mock providers', () => {
       }
       return send(profile);
     }
+    if (url.pathname === '/api/v1/internal/courses/access') {
+      if (req.headers.authorization !== `Bearer ${token}`)
+        return res.writeHead(401).end();
+      if (
+        url.searchParams.get('userId') !== userId ||
+        url.searchParams.get('courseId') !== courseId
+      )
+        return send({ allowed: false, reason: 'ENROLLMENT_REQUIRED' });
+      return send({
+        allowed: true,
+        enrollmentId: enrollmentIds[enrolledVersion],
+        contentVersion: enrolledVersion,
+        enrolledAt: retakeStartedAt ?? providers.course.enrollment.enrolledAt,
+      });
+    }
     if (url.pathname === '/api/v1/enrollments/me') {
       const items =
         fixtureActor(req) === 'studentB'

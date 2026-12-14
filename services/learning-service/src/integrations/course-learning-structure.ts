@@ -11,7 +11,7 @@ function normalizeAssessment(assessment: RequiredAssessment) {
 
 export function validateCourseStructure(
   { outline, completionPolicy }: CourseLearningStructure,
-  enrollment: EnrollmentSnapshotData,
+  enrollment: Pick<EnrollmentSnapshotData, 'courseId' | 'contentVersion'>,
 ): CourseLearningStructure {
   const courseId = enrollment.courseId.toLowerCase();
   const invalid = () =>

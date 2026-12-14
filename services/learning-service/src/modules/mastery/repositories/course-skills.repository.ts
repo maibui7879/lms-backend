@@ -42,39 +42,57 @@ export class CourseSkillsRepository {
 
   create(courseId: string, input: CreateCourseSkillRequest) {
     const now = new Date();
-    return this.database.run((database) =>
-      database.getRepository(CourseSkill).save({
-        ...input,
-        id: randomUUID(),
-        courseId,
-        status: 'ACTIVE',
-        version: 1,
-        createdAt: now,
-        updatedAt: now,
-      }),
-    );
+    const skill: CourseSkill = {
+      ...input,
+      id: randomUUID(),
+      courseId,
+      status: 'ACTIVE',
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    return this.database.run(async (database) => {
+      await database.getRepository(CourseSkill).insert(skill);
+      return skill;
+    });
   }
 
   update(courseId: string, id: string, input: UpdateCourseSkillRequest) {
     const { expectedVersion, ...changes } = input;
-    return this.database.run((database) =>
-      database.transaction(async (manager) => {
-        const skills = manager.getRepository(CourseSkill);
-        const skill = await skills.findOne({
-          where: { courseId, id },
-          lock: { mode: 'pessimistic_write' },
-        });
-        if (!skill)
-          throw apiError('NOT_FOUND', 'Skill not found in the course');
-        if (skill.version !== expectedVersion)
-          throw apiError('VERSION_CONFLICT', 'Reload the latest skill');
-        Object.assign(skill, {
+    return this.database.run(async (database) => {
+      const skills = database.getRepository(CourseSkill);
+      // PostgreSQL rechecks the version after a concurrent update releases its lock.
+      const result = await skills
+        .createQueryBuilder()
+        .update()
+        .set({
           ...changes,
-          version: skill.version + 1,
+          version: () => 'version + 1',
           updatedAt: new Date(),
+        })
+        .where({ courseId, id, version: expectedVersion })
+        .returning('*')
+        .execute();
+      const row = result.raw[0] as
+        | (Pick<CourseSkill, 'name' | 'description' | 'status' | 'version'> & {
+            created_at: Date;
+            updated_at: Date;
+          })
+        | undefined;
+      if (row)
+        return skills.create({
+          id,
+          courseId,
+          name: row.name,
+          description: row.description,
+          status: row.status,
+          version: row.version,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
         });
-        return skills.save(skill);
-      }),
-    );
+      if (!(await skills.existsBy({ courseId, id })))
+        throw apiError('NOT_FOUND', 'Skill not found in the course');
+      throw apiError('VERSION_CONFLICT', 'Reload the latest skill');
+    });
   }
 }

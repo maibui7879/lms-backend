@@ -1489,6 +1489,95 @@
         }
       }
     },
+    "/api/v1/internal/users/learner-names": {
+      "post": {
+        "operationId": "getLearnerNames",
+        "tags": [
+          "identity"
+        ],
+        "description": "Role sử dụng: INTERNAL. Learning lấy tên hiển thị của 1–100 tài khoản đang hoạt động trong danh sách học viên được phép xem.",
+        "x-access-policy": "INTERNAL",
+        "security": [
+          {
+            "serviceAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LearnerName"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ApiMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ."
+          },
+          "401": {
+            "description": "Chưa đăng nhập hoặc token hết hạn."
+          },
+          "403": {
+            "description": "Không có quyền thực hiện."
+          },
+          "404": {
+            "description": "Không tìm thấy dữ liệu."
+          },
+          "409": {
+            "description": "Xung đột phiên bản hoặc trạng thái."
+          },
+          "422": {
+            "description": "Không đáp ứng điều kiện nghiệp vụ."
+          },
+          "503": {
+            "description": "Dịch vụ tạm thời không khả dụng."
+          },
+          "504": {
+            "description": "Quá thời gian chờ dịch vụ."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LearnerNamesRequest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/internal/users/notification-administrators": {
       "get": {
         "operationId": "getNotificationAdministrators",
@@ -6062,6 +6151,24 @@
           }
         ]
       },
+      "CourseStructuresRequest": {
+        "type": "object",
+        "properties": {
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseContentReferenceQuery"
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "snapshots"
+        ],
+        "additionalProperties": false
+      },
       "CreateChapterRequest": {
         "type": "object",
         "properties": {
@@ -8180,6 +8287,42 @@
         ],
         "additionalProperties": false
       },
+      "LearnerName": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "id",
+          "displayName"
+        ],
+        "additionalProperties": false
+      },
+      "LearnerNamesRequest": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "userIds"
+        ],
+        "additionalProperties": false
+      },
       "LearnerProgressDetail": {
         "type": "object",
         "properties": {
@@ -8221,6 +8364,18 @@
               }
             ]
           },
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            ]
+          },
           "userId": {
             "type": "string",
             "format": "uuid"
@@ -8240,6 +8395,18 @@
       "LearnerProgressSummary": {
         "type": "object",
         "properties": {
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            ]
+          },
           "userId": {
             "type": "string",
             "format": "uuid"
@@ -8392,6 +8559,20 @@
         },
         "additionalProperties": false
       },
+      "LearningContentQuery": {
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contentVersion": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "LearningDashboardCourse": {
         "type": "object",
         "properties": {
@@ -8486,6 +8667,9 @@
                 "additionalProperties": false
               }
             ]
+          },
+          "chapterAccess": {
+            "$ref": "#/components/schemas/CourseChapterAccessData"
           },
           "certificateEnabled": {
             "anyOf": [
@@ -8640,6 +8824,24 @@
           "recentQuizzes",
           "updatedAt"
         ],
+        "additionalProperties": false
+      },
+      "LearningDashboardQuery": {
+        "type": "object",
+        "properties": {
+          "includeChapters": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          }
+        },
         "additionalProperties": false
       },
       "LearningItemAttachment": {
@@ -9138,6 +9340,54 @@
             "format": "date-time"
           }
         },
+        "additionalProperties": false
+      },
+      "LearningReportOverviewData": {
+        "type": "object",
+        "properties": {
+          "statistics": {
+            "$ref": "#/components/schemas/LearningStatisticsData"
+          },
+          "analytics": {
+            "$ref": "#/components/schemas/LearningAnalyticsData"
+          },
+          "learners": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LearnerProgressSummary"
+                }
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "items",
+              "page",
+              "limit",
+              "total"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "statistics",
+          "analytics",
+          "learners"
+        ],
         "additionalProperties": false
       },
       "LearningResumeData": {
@@ -10752,6 +11002,196 @@
             "const": "FAILED"
           }
         ]
+      },
+      "PublicCourseDetail": {
+        "type": "object",
+        "properties": {
+          "instructorDisplayName": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "category": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instructorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string"
+          },
+          "thumbnailUrl": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "format": "uri"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "DRAFT"
+              },
+              {
+                "type": "string",
+                "const": "IN_REVIEW"
+              },
+              {
+                "type": "string",
+                "const": "PUBLISHED"
+              },
+              {
+                "type": "string",
+                "const": "REJECTED"
+              }
+            ]
+          },
+          "moderationStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "ACTIVE"
+              },
+              {
+                "type": "string",
+                "const": "SUSPENDED"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "contentVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "BEGINNER"
+              },
+              {
+                "type": "string",
+                "const": "INTERMEDIATE"
+              },
+              {
+                "type": "string",
+                "const": "ADVANCED"
+              },
+              {
+                "type": "string",
+                "const": "ALL_LEVELS"
+              }
+            ]
+          },
+          "language": {
+            "type": "string"
+          },
+          "prerequisites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targetAudience": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "learningOutcomes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "descriptionFormat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "PLAIN_TEXT"
+              },
+              {
+                "type": "string",
+                "const": "HTML"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "instructorId",
+          "title",
+          "description",
+          "thumbnailUrl",
+          "status",
+          "moderationStatus",
+          "version",
+          "contentVersion",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "PublicCourseQuery": {
+        "type": "object",
+        "properties": {
+          "includeInstructor": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "PublicUserProfile": {
         "type": "object",

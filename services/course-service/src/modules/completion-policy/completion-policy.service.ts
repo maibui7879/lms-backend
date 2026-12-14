@@ -140,6 +140,19 @@ export class CompletionPolicyService {
     return { course, revision };
   }
 
+  forSnapshot(
+    course: Pick<Course, 'id' | 'contentVersion'>,
+    policy: CompletionPolicy | null,
+    chapters: Chapter[],
+    lessons: Lesson[],
+    items: LearningItem[],
+  ): CourseCompletionPolicy {
+    return this.toContract(
+      course,
+      policy ?? this.defaultPolicy(course, items, chapters, lessons),
+    );
+  }
+
   async getForInternal(
     courseId: string,
     contentVersion: number,
@@ -369,7 +382,7 @@ export class CompletionPolicyService {
   }
 
   private defaultPolicy(
-    course: Course,
+    course: Pick<Course, 'id' | 'contentVersion'>,
     items: LearningItem[],
     chapters: Chapter[],
     lessons: Lesson[],
@@ -406,7 +419,7 @@ export class CompletionPolicyService {
   }
 
   private toContract(
-    course: Course,
+    course: Pick<Course, 'id' | 'contentVersion'>,
     policy: CompletionPolicy,
   ): CourseCompletionPolicy {
     return {

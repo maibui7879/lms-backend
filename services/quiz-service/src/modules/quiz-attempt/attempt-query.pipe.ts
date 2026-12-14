@@ -5,7 +5,7 @@ import type { AttemptQuery } from '@lms/contracts';
 
 @Injectable()
 export class AttemptQueryPipe implements PipeTransform<unknown, AttemptQuery> {
-  transform(value: unknown): AttemptQuery {
+  transform(value: unknown): AttemptQuery & { includeCatalog?: boolean } {
     const input =
       value && typeof value === 'object'
         ? { ...(value as Record<string, unknown>) }
@@ -25,7 +25,17 @@ export class AttemptQueryPipe implements PipeTransform<unknown, AttemptQuery> {
       input[key] = Number(input[key]);
     }
     try {
-      return parseContract('AttemptQuery', input);
+      const { includeCatalog, ...rest } = input;
+      if (
+        includeCatalog !== undefined &&
+        includeCatalog !== 'true' &&
+        includeCatalog !== 'false'
+      )
+        throw new BadRequestException('Invalid includeCatalog');
+      const query = parseContract('AttemptQuery', rest);
+      return includeCatalog === 'true'
+        ? { ...query, includeCatalog: true }
+        : query;
     } catch (error) {
       if (error instanceof ContractValidationError)
         throw new BadRequestException({

@@ -13,7 +13,7 @@ export async function readReportEvidence(
   manager: EntityManager,
   enrollments: EnrollmentSnapshotData[],
   asOf: number,
-  kind: 'progress' | 'skills',
+  kind: 'progress' | 'skills' | 'recommendations',
 ) {
   const enrollmentIds = enrollments.map((e) => e.enrollmentId);
   const courseIds = [...new Set(enrollments.map((e) => e.courseId))];
@@ -32,7 +32,7 @@ export async function readReportEvidence(
     gradedAt: LessThanOrEqual(new Date(asOf)),
   });
   const items =
-    kind === 'progress'
+    kind !== 'skills'
       ? await manager.getRepository(ItemCompletion).find({
           where: { enrollmentId: In(enrollmentIds) },
           order: { enrolledAt: 'ASC' },
@@ -46,11 +46,37 @@ export async function readReportEvidence(
         })
       : [];
   const skills =
-    kind === 'skills'
+    kind !== 'progress'
       ? await manager
           .getRepository(CourseSkill)
           .findBy({ courseId: In(courseIds) })
       : [];
+  return scopeReportEvidence(enrollments, asOf, {
+    migrations,
+    attempts,
+    items,
+    lessons,
+    skills,
+  });
+}
+
+export function scopeReportEvidence(
+  enrollments: EnrollmentSnapshotData[],
+  asOf: number,
+  {
+    migrations,
+    attempts,
+    items,
+    lessons,
+    skills,
+  }: {
+    migrations: CourseItemMigration[];
+    attempts: AssessmentAttempt[];
+    items: ItemCompletion[];
+    lessons: LessonCompletion[];
+    skills: CourseSkill[];
+  },
+) {
   const legacyTime = Date.parse(legacyEnrollmentStart);
   function scoped<
     T extends {

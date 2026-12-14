@@ -76,6 +76,7 @@ export interface SchemaTypes {
   CourseSkillsData: Contracts.CourseSkillsData;
   CourseSkillsQuery: Contracts.CourseSkillsQuery;
   CourseStatus: Contracts.CourseStatus;
+  CourseStructuresRequest: Contracts.CourseStructuresRequest;
   CreateChapterRequest: Contracts.CreateChapterRequest;
   CreateCourseReportRequest: Contracts.CreateCourseReportRequest;
   CreateCourseRequest: Contracts.CreateCourseRequest;
@@ -118,12 +119,16 @@ export interface SchemaTypes {
   ItemProgressData: Contracts.ItemProgressData;
   JwtClaims: Contracts.JwtClaims;
   LearnerAssessmentSummary: Contracts.LearnerAssessmentSummary;
+  LearnerName: Contracts.LearnerName;
+  LearnerNamesRequest: Contracts.LearnerNamesRequest;
   LearnerProgressDetail: Contracts.LearnerProgressDetail;
   LearnerProgressSummary: Contracts.LearnerProgressSummary;
   LearningAnalyticsData: Contracts.LearningAnalyticsData;
   LearningAnalyticsQuery: Contracts.LearningAnalyticsQuery;
+  LearningContentQuery: Contracts.LearningContentQuery;
   LearningDashboardCourse: Contracts.LearningDashboardCourse;
   LearningDashboardData: Contracts.LearningDashboardData;
+  LearningDashboardQuery: Contracts.LearningDashboardQuery;
   LearningItemAttachment: Contracts.LearningItemAttachment;
   LearningItemContent: Contracts.LearningItemContent;
   LearningItemData: Contracts.LearningItemData;
@@ -131,6 +136,7 @@ export interface SchemaTypes {
   LearningPercentBand: Contracts.LearningPercentBand;
   LearningRecentQuiz: Contracts.LearningRecentQuiz;
   LearningReportDateQuery: Contracts.LearningReportDateQuery;
+  LearningReportOverviewData: Contracts.LearningReportOverviewData;
   LearningResumeData: Contracts.LearningResumeData;
   LearningStatisticsData: Contracts.LearningStatisticsData;
   LearningStatus: Contracts.LearningStatus;
@@ -163,6 +169,8 @@ export interface SchemaTypes {
   ProfileSecurity: Contracts.ProfileSecurity;
   ProgressSyncData: Contracts.ProgressSyncData;
   ProgressSyncStatus: Contracts.ProgressSyncStatus;
+  PublicCourseDetail: Contracts.PublicCourseDetail;
+  PublicCourseQuery: Contracts.PublicCourseQuery;
   PublicUserProfile: Contracts.PublicUserProfile;
   QuestionAuthoringDTO: Contracts.QuestionAuthoringDTO;
   QuestionDeliveryDTO: Contracts.QuestionDeliveryDTO;

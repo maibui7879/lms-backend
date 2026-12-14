@@ -8,7 +8,6 @@ import type {
   PageData,
 } from '@lms/contracts';
 import type { EntityManager } from 'typeorm';
-import { LessThanOrEqual } from 'typeorm';
 import { LearningDatabase } from '../../../database/learning-database';
 import { MasteryCurrent } from '../entities/mastery-current.entity';
 import { MasterySnapshot } from '../entities/mastery-snapshot.entity';
@@ -52,14 +51,14 @@ export class MasteryResultsRepository {
     manager: EntityManager,
     enrollment: EnrollmentSnapshotData,
     summary: Omit<MasteryData, 'updatedAt'>,
+    previous: MasteryData | null,
   ): Promise<MasteryData> {
     const repository = manager.getRepository(MasteryCurrent);
     const key = enrollmentKey(enrollment);
-    const previous = await repository.findOneBy(key);
     let timestamp = Date.now();
     if (previous) {
-      const { updatedAt, ...previousSummary } = previous.data;
-      if (isDeepStrictEqual(previousSummary, summary)) return previous.data;
+      const { updatedAt, ...previousSummary } = previous;
+      if (isDeepStrictEqual(previousSummary, summary)) return previous;
       timestamp = Math.max(timestamp, Date.parse(updatedAt) + 1);
     }
     const data = { ...summary, updatedAt: new Date(timestamp).toISOString() };
@@ -75,15 +74,19 @@ export class MasteryResultsRepository {
     return data;
   }
 
-  async snapshotKeys(
-    manager: EntityManager,
-    enrollment: EnrollmentSnapshotData,
-  ) {
-    const snapshots = await manager.getRepository(MasterySnapshot).find({
-      where: enrollmentKey(enrollment),
-      select: { attemptId: true, assessmentVersion: true },
-    });
-    return new Set(snapshots.map(masteryAttemptKey));
+  async readState(manager: EntityManager, enrollment: EnrollmentSnapshotData) {
+    const { enrollmentId, enrolledAt, contentVersion } =
+      enrollmentKey(enrollment);
+    const [row] = await manager.query<
+      { previous: MasteryData | null; keys: string[] }[]
+    >(
+      `SELECT (SELECT data FROM learning_mastery_current
+        WHERE enrollment_id=$1 AND enrolled_at=$2 AND content_version=$3) AS previous,
+        ARRAY(SELECT attempt_id::text || ':' || assessment_version FROM learning_mastery_snapshots
+        WHERE enrollment_id=$1 AND enrolled_at=$2 AND content_version=$3) AS keys`,
+      [enrollmentId, enrolledAt, contentVersion],
+    );
+    return { previous: row.previous, existing: new Set(row.keys) };
   }
 
   async saveSnapshots(
@@ -117,29 +120,24 @@ export class MasteryResultsRepository {
     enrollment: EnrollmentSnapshotData,
     { page, limit }: Required<PageQuery>,
   ): Promise<PageData<MasteryHistoryPoint>> {
-    const repository = manager.getRepository(MasterySnapshot);
-    const where = {
-      ...enrollmentKey(enrollment),
-      effectiveAt: LessThanOrEqual(
-        new Date(await this.database.readTime(manager)),
-      ),
-    };
-    const total = await repository.countBy(where);
-    const offset = (page - 1) * limit;
-    const rows =
-      offset < total
-        ? await repository.find({
-            where,
-            order: {
-              effectiveAt: 'DESC',
-              gradedAt: 'DESC',
-              attemptId: 'DESC',
-              assessmentVersion: 'DESC',
-            },
-            skip: offset,
-            take: limit,
-          })
-        : [];
-    return { page, limit, total, items: rows.map(({ data }) => data) };
+    const { enrollmentId, enrolledAt, contentVersion } =
+      enrollmentKey(enrollment);
+    // One snapshot for both the count and the page, even past the last row.
+    const [row] = await manager.query<
+      { total: number; items: MasteryHistoryPoint[] }[]
+    >(
+      `WITH visible AS NOT MATERIALIZED (
+         SELECT data,effective_at,graded_at,attempt_id,assessment_version
+         FROM learning_mastery_snapshots
+         WHERE enrollment_id=$1 AND enrolled_at=$2 AND content_version=$3
+           AND effective_at <= statement_timestamp()
+       )
+       SELECT (SELECT count(*)::int FROM visible) AS total,
+         ARRAY(SELECT data FROM visible
+           ORDER BY effective_at DESC,graded_at DESC,attempt_id DESC,assessment_version DESC
+           LIMIT $4 OFFSET $5) AS items`,
+      [enrollmentId, enrolledAt, contentVersion, limit, (page - 1) * limit],
+    );
+    return { page, limit, total: row.total, items: row.items };
   }
 }

@@ -2,6 +2,7 @@ import { HttpException, Injectable } from '@nestjs/common';
 import { parseContract } from '@lms/contracts';
 import type {
   CourseData,
+  CourseStructuresRequest,
   CourseAccessData,
   CourseItemMigrationContext,
   CourseLearnerData,
@@ -246,8 +247,30 @@ export class CourseClient {
     return { total: result.total, items: result.items as unknown[] };
   }
 
+  async structures(
+    snapshots: Pick<EnrollmentSnapshotData, 'courseId' | 'contentVersion'>[],
+    context: CourseRequestContext,
+  ): Promise<CourseLearningStructure[]> {
+    const data = await this.get(
+      '/api/v1/internal/courses/structures',
+      context,
+      this.serviceToken('getLearningStructures'),
+      {
+        snapshots: snapshots.map(({ courseId, contentVersion }) => ({
+          courseId,
+          contentVersion,
+        })),
+      },
+    );
+    if (!Array.isArray(data) || data.length !== snapshots.length)
+      throw apiError('SERVICE_UNAVAILABLE', 'Incomplete course structures');
+    return snapshots.map((snapshot, index) =>
+      this.parseStructure(data[index], snapshot),
+    );
+  }
+
   async structure(
-    enrollment: EnrollmentSnapshotData,
+    enrollment: Pick<EnrollmentSnapshotData, 'courseId' | 'contentVersion'>,
     context: CourseRequestContext,
   ): Promise<CourseLearningStructure> {
     const data = await this.get(
@@ -255,6 +278,13 @@ export class CourseClient {
       context,
       this.serviceToken('getLearningStructure'),
     );
+    return this.parseStructure(data, enrollment);
+  }
+
+  private parseStructure(
+    data: unknown,
+    enrollment: Pick<EnrollmentSnapshotData, 'courseId' | 'contentVersion'>,
+  ) {
     const structure = this.parse(() =>
       parseContract('CourseLearningStructure', data),
     );
@@ -281,6 +311,7 @@ export class CourseClient {
 
   private serviceToken(
     scope:
+      | 'getLearningStructures'
       | 'getLearningStructure'
       | 'getCourseItemMigrationContext'
       | 'checkCourseAccess',
@@ -301,6 +332,7 @@ export class CourseClient {
     path: string,
     context: CourseRequestContext,
     serviceToken?: string,
+    body?: CourseStructuresRequest,
   ): Promise<unknown> {
     let response: Response;
     try {
@@ -309,7 +341,10 @@ export class CourseClient {
         process.env.COURSE_URL ?? 'http://127.0.0.1:3002',
       );
       response = await fetch(url, {
+        method: body ? 'POST' : 'GET',
+        body: body ? JSON.stringify(body) : undefined,
         headers: {
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
           ...(serviceToken
             ? { Authorization: `Bearer ${serviceToken}` }
             : { Authorization: context.authorization }),

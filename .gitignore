@@ -8,3 +8,7 @@ coverage/
 .DS_Store
 *.tsbuildinfo
 .cache/
+
+# Local AI agent instructions
+AGENTS.md
+.github/copilot-instructions.md

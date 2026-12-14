@@ -10,9 +10,11 @@ import type {
   CourseContentReference,
   CourseContentReferenceQuery,
   CourseLearningStructure,
+  CourseCompletionPolicy,
   ContentVersionQuery,
 } from '@lms/contracts';
 import { In, IsNull, Repository } from 'typeorm';
+import { readLearningSnapshots } from './learning-snapshots';
 import { Chapter } from '../chapters/entities/chapter.entity';
 import { chapterData } from '../chapters/chapters.service';
 import { CompletionPolicyService } from '../completion-policy/completion-policy.service';
@@ -149,6 +151,45 @@ export class InternalService {
     return references[0]!;
   }
 
+  async getLearningStructures(
+    requests: CourseContentReferenceQuery[],
+  ): Promise<CourseLearningStructure[]> {
+    if (!requests.length) return [];
+    const rows = await readLearningSnapshots(this.courses.manager, requests);
+    if (rows.length !== requests.length)
+      throw new ConflictException('Ambiguous course snapshot');
+    return rows.map((row, i) => {
+      const { courseId, contentVersion } = requests[i]!;
+      if (!row.id) throw new NotFoundException('Course not found');
+      if (
+        row.id !== courseId.toLowerCase() ||
+        row.requested !== contentVersion ||
+        contentVersion > row.currentVersion ||
+        (!row.revisionId && contentVersion !== row.initialVersion)
+      )
+        throw new ConflictException({
+          code: 'CONTENT_VERSION_UNAVAILABLE',
+          message: 'No published snapshot exists for the requested version',
+        });
+      const { id, revisionId, chapters, lessons, items, policy } = row;
+      return this.structure(
+        id,
+        contentVersion,
+        revisionId ?? id,
+        chapters,
+        lessons,
+        items,
+        this.completionPolicies.forSnapshot(
+          { id, contentVersion },
+          policy,
+          chapters,
+          lessons,
+          items,
+        ),
+      );
+    });
+  }
+
   async getLearningStructure(
     courseId: string,
     query: ContentVersionQuery,
@@ -196,11 +237,34 @@ export class InternalService {
         order: { order: 'ASC' },
       }),
     ]);
+    return this.structure(
+      courseId,
+      query.contentVersion,
+      revision?.id ?? courseId,
+      chapters,
+      lessons,
+      items,
+      await this.completionPolicies.getForInternal(
+        courseId,
+        query.contentVersion,
+      ),
+    );
+  }
+
+  private structure(
+    courseId: string,
+    contentVersion: number,
+    revisionId: string,
+    chapters: Chapter[],
+    lessons: Lesson[],
+    items: LearningItem[],
+    completionPolicy: CourseCompletionPolicy,
+  ): CourseLearningStructure {
     return {
       outline: {
         courseId,
-        revisionId: revision?.id ?? courseId,
-        contentVersion: query.contentVersion,
+        revisionId,
+        contentVersion,
         chapters: chapters.map((chapter) => ({
           ...chapterData(chapter),
           lessons: lessons
@@ -211,15 +275,12 @@ export class InternalService {
                 .filter((item) => item.lessonId === lesson.id)
                 .map((item) => ({
                   ...learningItemData(item),
-                  contentVersion: query.contentVersion,
+                  contentVersion,
                 })),
             })),
         })),
       },
-      completionPolicy: await this.completionPolicies.getForInternal(
-        courseId,
-        query.contentVersion,
-      ),
+      completionPolicy,
     };
   }
 }

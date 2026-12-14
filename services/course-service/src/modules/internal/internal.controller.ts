@@ -1,5 +1,8 @@
 import {
   BadRequestException,
+  Body,
+  HttpCode,
+  Post,
   Controller,
   Get,
   Param,
@@ -62,6 +65,29 @@ export class InternalController {
       ),
       meta: { requestId: String(request.headers['x-request-id']) },
     };
+  }
+
+  @Post('courses/structures')
+  @HttpCode(200)
+  async getLearningStructures(
+    @Body() body: unknown,
+    @Req() request: Request,
+  ): Promise<ApiResponse<CourseLearningStructure[]>> {
+    try {
+      const { snapshots } = parseContract('CourseStructuresRequest', body);
+      return {
+        data: await this.internal.getLearningStructures(snapshots),
+        meta: { requestId: String(request.headers['x-request-id']) },
+      };
+    } catch (error) {
+      if (error instanceof ContractValidationError)
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid course snapshots',
+          details: { issues: error.issues },
+        });
+      throw error;
+    }
   }
 
   @Get('courses/:id/structure')

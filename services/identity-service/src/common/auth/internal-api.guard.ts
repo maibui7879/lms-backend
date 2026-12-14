@@ -18,6 +18,7 @@ export const InternalScope = (scope: string) =>
   SetMetadata(INTERNAL_SCOPE_KEY, scope);
 
 const ALLOWED_CALLERS_BY_SCOPE: Record<string, string[]> = {
+  getLearnerNames: ['learning-service'],
   getNotificationAdministrators: ['notification-service'],
   getUserSummary: [
     'api-gateway',

@@ -408,7 +408,10 @@ suite(
     it('uses the pinned outline, checks sequential access and explains the weakest mapped skill', async () => {
       const empty = { items: [], page: 1, limit: 20, total: 0 };
       await get('', '').expect(401);
-      await get('', 'instructorA').expect(403);
+      // Instructors can also learn; this fixture has no enrollments for them.
+      expect((await get('', 'instructorA').expect(200)).body.data).toEqual(
+        empty,
+      );
       await get(`?userId=${foreign}`).expect(400);
       await get('?page=1&page=2').expect(400);
       expect(await list()).toEqual(empty);

@@ -66,6 +66,36 @@ describe('Course RS256 authentication', () => {
     global.fetch = originalFetch;
   });
 
+  it('shares concurrent account reads but checks each role and rechecks on the next call', async () => {
+    const student = request.headers.authorization;
+    const [valid, stale] = await Promise.allSettled([
+      guard.authenticate(student),
+      guard.authenticate(`Bearer ${token({ role: 'INSTRUCTOR' })}`),
+    ]);
+    expect(valid.status).toBe('fulfilled');
+    expect(stale).toMatchObject({
+      status: 'rejected',
+      reason: { status: 401 },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await guard.authenticate(student);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps different accounts separate and retries after Identity fails', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('Identity unavailable'));
+    const results = await Promise.allSettled([
+      guard.authenticate(request.headers.authorization),
+      guard.authenticate(
+        `Bearer ${token({ sub: '22222222-2222-4222-8222-222222222222' })}`,
+      ),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await guard.authenticate(request.headers.authorization);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it('accepts a signed token only after checking current Identity access', async () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(request.user).toMatchObject({ id: userId, status: 'ACTIVE' });

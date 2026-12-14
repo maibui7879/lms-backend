@@ -84,15 +84,25 @@ export class CertificatesRepository {
   }
 
   async list(userId: string, { page, limit }: Required<PageQuery>) {
-    const [items, total] = await this.database.run((db) =>
-      db.getRepository(Certificate).findAndCount({
-        where: { userId },
-        order: { issuedAt: 'DESC', id: 'DESC' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-    );
-    return { items, total, page, limit };
+    return this.database.run(async (db) => {
+      const certificates = db.getRepository(Certificate);
+      const { entities: items, raw } = await certificates
+        .createQueryBuilder('cert')
+        .addSelect('COUNT(*) OVER ()', 'total')
+        .where({ userId })
+        .orderBy('cert.issuedAt', 'DESC')
+        .addOrderBy('cert.id', 'DESC')
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .getRawAndEntities<{ total: string }>();
+      // An empty page beyond the end has no row to carry the window count.
+      const total = raw.length
+        ? Number(raw[0]!.total)
+        : page === 1
+          ? 0
+          : await certificates.countBy({ userId });
+      return { items, total, page, limit };
+    });
   }
 
   findByCode(verificationCode: string) {
@@ -138,21 +148,26 @@ export class CertificatesRepository {
     );
   }
 
-  findOwned(id: string, userId: string) {
-    return this.database.run((db) =>
-      db.getRepository(Certificate).findOneBy({ id, userId }),
-    );
+  findOwnedDownload(id: string, userId: string) {
+    return this.database.run(async (db) => {
+      const { entities, raw } = await db
+        .getRepository(Certificate)
+        .createQueryBuilder('cert')
+        .leftJoin(
+          CertificateDocument,
+          'doc',
+          "doc.certificateId = cert.id AND cert.status <> 'REVOKED'",
+        )
+        .addSelect('doc.pdf', 'pdf')
+        .where({ id, userId })
+        .getRawAndEntities<{ pdf: Buffer | null }>();
+      return { certificate: entities[0], pdf: raw[0]?.pdf };
+    });
   }
 
   hasDocument(certificateId: string) {
     return this.database.run((db) =>
       db.getRepository(CertificateDocument).existsBy({ certificateId }),
-    );
-  }
-
-  findDocument(certificateId: string) {
-    return this.database.run((db) =>
-      db.getRepository(CertificateDocument).findOneBy({ certificateId }),
     );
   }
 

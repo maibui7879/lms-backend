@@ -97,17 +97,20 @@ export class CertificatesService {
   }
 
   async download(id: string, context: CourseRequestContext): Promise<Buffer> {
-    const certificate = await this.certificates.findOwned(id, context.userId);
+    const { certificate, pdf } = await this.certificates.findOwnedDownload(
+      id,
+      context.userId,
+    );
     if (!certificate) throw apiError('NOT_FOUND', 'Certificate was not found');
     this.assertNotRevoked(certificate);
-    const document = await this.certificates.findDocument(id);
-    if (document) return document.pdf;
+    if (pdf) return pdf;
     await this.certificates.saveMissingDocument(
       certificate,
       await this.prepareDocument(certificate, context),
     );
-    const saved = await this.certificates.findDocument(id);
-    if (!saved)
+    const saved = await this.certificates.findOwnedDownload(id, context.userId);
+    if (saved.certificate) this.assertNotRevoked(saved.certificate);
+    if (!saved.pdf)
       throw apiError('SERVICE_UNAVAILABLE', 'Certificate PDF is unavailable');
     return saved.pdf;
   }

@@ -120,6 +120,51 @@ function fixture() {
   };
 }
 
+describe('learner catalog', () => {
+  it('reads once and only returns published, matching quiz references', async () => {
+    const rows = [
+      quiz,
+      { ...quiz, id: 'draft', status: 'DRAFT' },
+      { ...quiz, id: 'old', assessmentVersion: 2 },
+      { ...quiz, id: 'foreign', courseId: 'other' },
+      { ...quiz, id: 'wrong', placement: 'SECTION_END' },
+    ];
+    const find = jest.fn().mockResolvedValue(rows);
+    const quizCourses = jest.fn().mockResolvedValue([
+      {
+        courseId: quiz.courseId,
+        quizReferences: [
+          id,
+          id,
+          'missing',
+          'draft',
+          'old',
+          'foreign',
+          'wrong',
+        ].map((quizId) => ({
+          quizId,
+          assessmentVersion: 1,
+          lessonTitle: 'Lesson',
+          locked: true,
+        })),
+      },
+    ]);
+    const service = new QuizAttemptService(
+      { find } as never,
+      {} as never,
+      { quizCourses } as never,
+    );
+    const [course] = await service.catalog(user, context);
+    expect(quizCourses).toHaveBeenCalledWith(user.id, context);
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(course).toMatchObject({
+      missing: 2,
+      unavailable: 3,
+      items: [{ quizId: id, title: quiz.title, locked: true }],
+    });
+  });
+});
+
 describe('startAttempt', () => {
   it('restores persisted selections when a new key resumes an active attempt', async () => {
     const f = fixture();

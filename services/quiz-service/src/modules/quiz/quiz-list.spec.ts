@@ -39,11 +39,12 @@ const context = {
 describe('QuizService.listMine', () => {
   const query = jest.fn();
   const managedCourseIds = jest.fn();
+  const quizLocations = jest.fn();
   const service = new QuizService(
     {
       manager: { query },
     } as unknown as Repository<Quiz>,
-    { managedCourseIds } as unknown as CourseClient,
+    { managedCourseIds, quizLocations } as unknown as CourseClient,
   );
   const rows = [
     { status: 'DRAFT' as const, questionCount: 0 },
@@ -67,6 +68,48 @@ describe('QuizService.listMine', () => {
     query
       .mockResolvedValueOnce([{ total: rows.length }])
       .mockResolvedValueOnce(rows);
+  });
+
+  it('returns placement and version only for course editor requests', async () => {
+    const row = { ...rows[0], placement: 'LESSON', assessmentVersion: 3 };
+    query
+      .mockReset()
+      .mockResolvedValueOnce([{ total: 1 }])
+      .mockResolvedValueOnce([row]);
+    const page = await service.listMine(
+      { courseId, editor: true },
+      instructor,
+      context,
+    );
+    expect(page.items[0]).toMatchObject({
+      placement: 'LESSON',
+      assessmentVersion: 3,
+    });
+    expect(quizLocations).not.toHaveBeenCalled();
+  });
+  it('resolves only the requested page in one batch and retains the revision', async () => {
+    const row = { ...rows[0], revisionId: chapterId, assessmentVersion: 2 };
+    query
+      .mockReset()
+      .mockResolvedValueOnce([{ total: 1 }])
+      .mockResolvedValueOnce([row]);
+    const location = {
+      courseTitle: 'Course',
+      chapterTitle: 'Chapter',
+      lessonTitle: 'Lesson',
+    };
+    quizLocations.mockResolvedValueOnce(new Map([[quizId, location]]));
+    const page = await service.listMine(
+      { includeLocations: true },
+      instructor,
+      context,
+    );
+    expect(quizLocations).toHaveBeenCalledTimes(1);
+    expect(quizLocations).toHaveBeenCalledWith([row], context);
+    expect(page.items[0]).toMatchObject({
+      id: quizId,
+      location: { ...location, revisionId: chapterId },
+    });
   });
 
   it('returns all statuses with policy and question count, scoped to the current instructor', async () => {

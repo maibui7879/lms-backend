@@ -17,6 +17,7 @@ describe('UsersService - Optimistic Locking, Session Revocation & Role Workflow'
   let service: UsersService;
 
   let userRepoMock: {
+    find: jest.Mock;
     findOne: jest.Mock;
     update: jest.Mock;
     save: jest.Mock;
@@ -61,6 +62,20 @@ describe('UsersService - Optimistic Locking, Session Revocation & Role Workflow'
       }),
     );
 
+  it('reads only active display names in one query for a full page', async () => {
+    const ids = Array.from({ length: 20 }, (_, i) => String(i));
+    userRepoMock.find.mockResolvedValue([]);
+    await service.getLearnerNames(ids);
+    expect(userRepoMock.find).toHaveBeenCalledTimes(1);
+    expect(userRepoMock.find).toHaveBeenCalledWith({
+      select: { id: true, displayName: true },
+      where: {
+        id: expect.objectContaining({ value: ids }),
+        status: UserStatus.ACTIVE,
+      },
+    });
+  });
+
   beforeEach(async () => {
     outbox.save.mockClear();
     refreshTokenRepoMock = {
@@ -74,6 +89,7 @@ describe('UsersService - Optimistic Locking, Session Revocation & Role Workflow'
     };
 
     userRepoMock = {
+      find: jest.fn(),
       findOne: jest.fn(),
       update: jest.fn(),
       save: jest.fn((u: unknown) => Promise.resolve(u)),

@@ -1,4 +1,5 @@
 import type { EnrollmentSnapshotData } from '@lms/contracts';
+import { Raw } from 'typeorm';
 
 export type ProgressEnrollment = Pick<
   EnrollmentSnapshotData,
@@ -18,5 +19,12 @@ export function progressScope({
 export function legacyProgressScope(
   scope: Omit<ReturnType<typeof progressScope>, 'enrolledAt'>,
 ) {
-  return { ...scope, enrolledAt: new Date(legacyEnrollmentStart) };
+  // Bind the sentinel as ISO text. A Date from year 0001 can acquire a
+  // historical local timezone offset (including seconds) in pg serialization.
+  return {
+    ...scope,
+    enrolledAt: Raw<Date>((column) => `${column} = :legacyEnrollmentStart`, {
+      legacyEnrollmentStart,
+    }),
+  };
 }

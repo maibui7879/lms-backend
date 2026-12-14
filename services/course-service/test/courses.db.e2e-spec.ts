@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto';
+import { Enrollment } from '../src/modules/enrollments/entities/enrollment.entity';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
 import ids from '@lms/contracts/fixtures/ids.json';
+import { InternalService } from '../src/modules/internal/internal.service';
 import { Course } from '../src/modules/courses/entities/course.entity';
 import { Chapter } from '../src/modules/chapters/entities/chapter.entity';
 import { Lesson } from '../src/modules/lessons/entities/lesson.entity';
@@ -90,6 +93,62 @@ suite(
       const row = await source
         .getRepository(Course)
         .findOneByOrFail({ id: created[0] });
+      const enrollments = source.getRepository(Enrollment);
+      const enrolledAt = new Date();
+      const members = [randomUUID(), randomUUID()].sort();
+      try {
+        await enrollments.insert(
+          members.map((id) => ({
+            id,
+            courseId: row.id,
+            userId: randomUUID(),
+            enrolledAt,
+            contentVersion: 1,
+          })),
+        );
+        const roster = (page: number, actor = 'instructorA') =>
+          request(app.getHttpServer())
+            .get(`/api/v1/courses/${row.id}/learners?page=${page}&limit=1`)
+            .set('x-mock-user', actor);
+        for (const [index, id] of members.entries()) {
+          const response = await roster(index + 1).expect(200);
+          expect(response.body.data).toMatchObject({
+            total: 2,
+            items: [
+              {
+                enrollment: {
+                  enrollmentId: id,
+                  enrolledAt: enrolledAt.toISOString(),
+                },
+              },
+            ],
+          });
+        }
+        expect((await roster(3).expect(200)).body.data).toMatchObject({
+          total: 2,
+          items: [],
+        });
+        const readPage = (page: number, actor = 'instructorA') =>
+          request(app.getHttpServer())
+            .get(`/api/v1/courses/${row.id}/learners?page=${page}&limit=100`)
+            .set('x-mock-user', actor);
+        const [head, tail] = await Promise.all([
+          readPage(1).expect(200),
+          readPage(2).expect(200),
+          readPage(1, 'instructorB').expect(403),
+        ]);
+        expect(head.body.data).toMatchObject({ page: 1, limit: 100, total: 2 });
+        expect(head.body.data.items).toHaveLength(2);
+        expect(tail.body.data).toMatchObject({
+          page: 2,
+          limit: 100,
+          total: 2,
+          items: [],
+        });
+        await roster(1, 'instructorB').expect(403);
+      } finally {
+        await enrollments.delete(members);
+      }
       expect(row.instructorId).toBe(ids.users.instructorA);
       expect(row.status).toBe('DRAFT');
       expect(row.createdAt).toBeInstanceOf(Date);
@@ -149,6 +208,19 @@ suite(
         .get(`/api/v1/courses/${created[0]}/outline`)
         .set('x-mock-user', 'instructorA')
         .expect(200);
+      const internal = app.get(InternalService);
+      const snapshot = { courseId: row.id, contentVersion: 4 };
+      const batch = await internal.getLearningStructures([snapshot]);
+      expect(batch).toEqual([
+        await internal.getLearningStructure(row.id, snapshot),
+      ]);
+      expect(batch[0]?.completionPolicy.requiredItemIds).toEqual([itemRow.id]);
+      await expect(
+        internal.getLearningStructures([
+          snapshot,
+          { ...snapshot, contentVersion: 5 },
+        ]),
+      ).rejects.toMatchObject({ status: 409 });
       expect(outline.body.data).toMatchObject({
         courseId: created[0],
         // Initial 1 + chapter + lesson + learning item = 4.

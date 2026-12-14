@@ -431,8 +431,9 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     method: 'get',
     path: '/api/v1/courses/{id}',
     access: 'PUBLIC',
-    description: 'Lấy thông tin chi tiết của course theo quyền xem hiện tại.',
-    response: 'CourseData',
+    description: 'Khóa học đã xuất bản. includeInstructor=true chỉ bổ sung tên hiển thị công khai của giảng viên.',
+    query: 'PublicCourseQuery',
+    response: 'PublicCourseDetail',
     success: 200,
   },
   {
@@ -1297,6 +1298,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     method: 'put',
     path: '/api/v1/learning/lessons/{id}/completion',
     access: 'ENROLLED',
+    query: 'LearningContentQuery',
     description:
       'Ghi nhận learner đã hoàn thành lesson theo contentVersion đang enroll và cập nhật tiến độ.',
     request: 'CompleteLessonRequest',
@@ -1309,6 +1311,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     method: 'put',
     path: '/api/v1/learning/items/{id}/completion',
     access: 'ENROLLED',
+    query: 'LearningContentQuery',
     description:
       'Ghi nhận learner đã hoàn thành learning item hợp lệ và cập nhật tiến độ course.',
     request: 'CompleteItemRequest',
@@ -1321,6 +1324,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     method: 'get',
     path: '/api/v1/learning/lessons/{id}/progress',
     access: 'ENROLLED',
+    query: 'LearningContentQuery',
     description:
       'Lấy tiến độ của learner trong một lesson, gồm trạng thái item và completion.',
     response: 'LessonProgressData',
@@ -1403,6 +1407,7 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     access: 'AUTHENTICATED',
     description:
       'Lấy dashboard học tập của user, gồm các course đang học, tiến độ và hoạt động gần đây.',
+    query: 'LearningDashboardQuery',
     response: 'LearningDashboardData',
     success: 200,
   },
@@ -1579,6 +1584,18 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 200,
   },
   {
+    operationId: 'getLearningReportOverview',
+    service: 'learning',
+    method: 'get',
+    path: '/api/v1/learning/courses/{id}/report-overview',
+    access: 'COURSE_OWNER',
+    description:
+      'Lấy gói báo cáo đầu trang cho chủ khóa hoặc Admin của khóa đã duyệt. Thống kê toàn khóa, trang 1 gồm tối đa 20 học viên. Khoảng ngày [fromAt, toAt) chỉ áp dụng cho biểu đồ.',
+    query: 'LearningReportDateQuery',
+    response: 'LearningReportOverviewData',
+    success: 200,
+  },
+  {
     operationId: 'getLearningStatistics',
     service: 'learning',
     method: 'get',
@@ -1649,6 +1666,18 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 200,
   },
   {
+    operationId: 'getLearnerNames',
+    service: 'identity',
+    method: 'post',
+    path: '/api/v1/internal/users/learner-names',
+    access: 'INTERNAL',
+    description: 'Learning lấy tên hiển thị của 1–100 tài khoản đang hoạt động trong danh sách học viên được phép xem.',
+    request: 'LearnerNamesRequest',
+    response: 'LearnerName',
+    array: true,
+    success: 200,
+  },
+  {
     operationId: 'getNotificationAdministrators',
     service: 'identity',
     method: 'get',
@@ -1712,6 +1741,19 @@ export const ENDPOINTS: readonly EndpointContract[] = [
       'Lấy tham chiếu quiz trong learning item hoặc cuối chapter của đúng courseId/contentVersion. Bắt buộc truyền cả hai query params; không mặc định bản mới. Trả placement/chapterId; SECTION_END có lessonId và learningItemId null. requiredForCompletion lấy từ completion policy cùng snapshot. Không có reference trả 404; phiên bản không khả dụng hoặc nhiều vị trí trùng quiz trả 409.',
     query: 'CourseContentReferenceQuery',
     response: 'CourseContentReference',
+    success: 200,
+  },
+  {
+    operationId: 'getLearningStructures',
+    service: 'course',
+    method: 'post',
+    path: '/api/v1/internal/courses/structures',
+    access: 'INTERNAL',
+    description:
+      'Đọc 1–20 cấu trúc đã xuất bản theo đúng thứ tự và phiên bản ghi danh. Lỗi một phiên bản thì từ chối cả lô.',
+    request: 'CourseStructuresRequest',
+    response: 'CourseLearningStructure',
+    array: true,
     success: 200,
   },
   {

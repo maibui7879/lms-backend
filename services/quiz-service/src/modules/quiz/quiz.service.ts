@@ -21,6 +21,7 @@ import type {
 } from '@lms/contracts';
 import type { Repository } from 'typeorm';
 import { QuizAttempt } from '../quiz-attempt/entities/quiz-attempt.entity';
+import { authoringQuestion } from '../quiz-question/quiz-question.service';
 import { QuizQuestion } from '../quiz-question/entities/quiz-question.entity';
 import type { CourseRequestContext } from '../../integrations/course.client';
 import { CourseClient } from '../../integrations/course.client';
@@ -35,7 +36,10 @@ export class QuizService {
   ) {}
 
   async listMine(
-    query: InstructorQuizQuery,
+    query: InstructorQuizQuery & {
+      includeLocations?: boolean;
+      editor?: boolean;
+    },
     user: AuthUser,
     context: CourseRequestContext,
   ): Promise<PageData<InstructorQuizListItemData>> {
@@ -65,24 +69,19 @@ export class QuizService {
     }
 
     const where = conditions.join(' AND ');
-    const [countResult] = await this.quizzes.manager.query<{ total: number }[]>(
+    const countRequest = this.quizzes.manager.query<{ total: number }[]>(
       `SELECT count(*)::int AS total FROM quizzes quiz WHERE ${where}`,
       parameters,
     );
-    const total = countResult?.total;
-    if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0)
-      throw new InternalServerErrorException({
-        code: 'INTERNAL_ERROR',
-        message: 'Invalid quiz list count result',
-        details: {},
-      });
-
     const listParameters = [...parameters, limit, (page - 1) * limit];
-    const rows = await this.quizzes.manager.query<
+    const listRequest = this.quizzes.manager.query<
       {
         id: string;
         title: string;
         courseId: string;
+        revisionId: string | null;
+        assessmentVersion: number;
+        placement: string;
         chapterId: string;
         lessonId: string | null;
         questionCount: number;
@@ -94,6 +93,7 @@ export class QuizService {
       `SELECT quiz.id,
               quiz.title,
               quiz.course_id AS "courseId",
+              ${query.includeLocations || query.editor ? 'quiz.placement,quiz.revision_id AS "revisionId",quiz.assessment_version AS "assessmentVersion",' : ''}
               quiz.chapter_id AS "chapterId",
               quiz.lesson_id AS "lessonId",
               (SELECT count(*)::int
@@ -110,9 +110,24 @@ export class QuizService {
       listParameters,
     );
 
+    const [[countResult], rows] = await Promise.all([
+      countRequest,
+      listRequest,
+    ]);
+    const total = countResult?.total;
+    if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0)
+      throw new InternalServerErrorException({
+        code: 'INTERNAL_ERROR',
+        message: 'Invalid quiz list count result',
+        details: {},
+      });
+
+    const locations = query.includeLocations
+      ? await this.course.quizLocations(rows, context)
+      : undefined;
     return {
-      items: rows.map((row) =>
-        parseContract('InstructorQuizListItemData', {
+      items: rows.map((row) => ({
+        ...parseContract('InstructorQuizListItemData', {
           id: row.id,
           title: row.title,
           courseId: row.courseId,
@@ -123,18 +138,21 @@ export class QuizService {
           createdAt: row.createdAt.toISOString(),
           policy: row.policy,
         }),
-      ),
+        ...(query.editor && {
+          placement: row.placement,
+          assessmentVersion: row.assessmentVersion,
+        }),
+        ...(locations && {
+          location: { ...locations.get(row.id), revisionId: row.revisionId },
+        }),
+      })),
       page,
       limit,
       total,
     };
   }
 
-  async get(
-    id: string,
-    user: AuthUser,
-    context: CourseRequestContext,
-  ): Promise<QuizData> {
+  private async readQuiz(id: string, user: AuthUser): Promise<QuizData> {
     if (user.status !== 'ACTIVE')
       throw new ForbiddenException({
         code: 'ACCOUNT_INACTIVE',
@@ -148,7 +166,7 @@ export class QuizService {
         message: 'Quiz was not found',
         details: {},
       });
-    const data = parseContract('QuizData', {
+    return parseContract('QuizData', {
       id: quiz.id,
       courseId: quiz.courseId,
       ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
@@ -162,13 +180,49 @@ export class QuizService {
       assessmentVersion: quiz.assessmentVersion,
       version: quiz.version,
     });
+  }
+
+  async editor(id: string, user: AuthUser, context: CourseRequestContext) {
+    const quiz = await this.readQuiz(id, user);
+    if (
+      user.role !== 'INSTRUCTOR' ||
+      quiz.instructorId.toLowerCase() !== user.id.toLowerCase()
+    )
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Quiz ownership required',
+        details: {},
+      });
+    // Same access as the question list: only return data after Course confirms ownership.
+    const [authoring, rows] = await Promise.all([
+      this.course.quizEditor(quiz, context),
+      this.quizzes.manager.getRepository(QuizQuestion).find({
+        where: { quizId: quiz.id },
+        order: { sortOrder: 'ASC', id: 'ASC' },
+        take: 101,
+      }),
+    ]);
+    // Larger quizzes keep the paginated loader; never present a truncated list.
+    return {
+      quiz,
+      authoring,
+      ...(rows.length <= 100 && { questions: rows.map(authoringQuestion) }),
+    };
+  }
+
+  async get(
+    id: string,
+    user: AuthUser,
+    context: CourseRequestContext,
+  ): Promise<QuizData> {
+    const data = await this.readQuiz(id, user);
     if (
       user.role === 'ADMIN' ||
       (user.role === 'INSTRUCTOR' &&
-        quiz.instructorId.toLowerCase() === user.id.toLowerCase())
+        data.instructorId.toLowerCase() === user.id.toLowerCase())
     ) {
       await this.course.requirePreviewAccess(
-        quiz.courseId,
+        data.courseId,
         context,
         user.role === 'ADMIN',
       );
@@ -180,7 +234,7 @@ export class QuizService {
         message: 'Course ownership or learner enrollment is required',
         details: {},
       });
-    if (quiz.status !== 'PUBLISHED')
+    if (data.status !== 'PUBLISHED')
       throw new ConflictException({
         code: 'QUIZ_NOT_AVAILABLE',
         message: 'Quiz is not published',

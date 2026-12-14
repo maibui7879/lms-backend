@@ -19,8 +19,8 @@ import type {
   AuthUser,
   CourseQuery,
   CourseData,
+  PublicCourseDetail,
   CourseLearnerData,
-  CourseOutlineData,
   CreateCourseRequest,
   PageData,
   PageQuery,
@@ -29,6 +29,7 @@ import type {
   VersionRequest,
 } from '@lms/contracts';
 import type { Request } from 'express';
+import { instructorDisplayName } from '../../common/instructor-display-name';
 import { CoursesService } from './courses.service';
 import { CourseOwnerGuard } from './course-owner.guard';
 import { CreateCoursePipe } from './dto/create-course.dto';
@@ -73,9 +74,14 @@ export class CoursesController {
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
     @Req() request: Request,
-  ): Promise<ApiResponse<CourseOutlineData>> {
+    @Query('summary') summary?: string,
+  ) {
+    const courseId = validateCourseId(id);
     return {
-      data: await this.courses.outline(validateCourseId(id), user),
+      data:
+        summary === 'true'
+          ? await this.courses.outlineSummary(courseId, user)
+          : await this.courses.outline(courseId, user),
       meta: { requestId: String(request.headers['x-request-id']) },
     };
   }
@@ -98,9 +104,19 @@ export class CoursesController {
   async get(
     @Param('id') id: string,
     @Req() request: Request,
-  ): Promise<ApiResponse<CourseData>> {
+    @Query('includeInstructor') includeInstructor?: string,
+  ): Promise<ApiResponse<PublicCourseDetail>> {
+    const course = await this.courses.get(validateCourseId(id));
     return {
-      data: await this.courses.get(validateCourseId(id)),
+      data:
+        includeInstructor === 'true'
+          ? {
+              ...course,
+              instructorDisplayName: await instructorDisplayName(
+                course.instructorId,
+              ),
+            }
+          : course,
       meta: { requestId: String(request.headers['x-request-id']) },
     };
   }
@@ -153,15 +169,39 @@ export class EnrollmentStatisticsController {
 export class InstructorCoursesController {
   constructor(private readonly courses: CoursesService) {}
 
+  @Get('quiz-locations')
+  @UseGuards(CourseAuthGuard)
+  async quizLocations(
+    @Query('refs') refs: string,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ) {
+    return {
+      data: await this.courses.quizLocations(refs, user),
+      meta: { requestId: String(request.headers['x-request-id']) },
+    };
+  }
+
   @Get('courses/:id')
   @UseGuards(CourseAuthGuard)
   async get(
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
     @Req() request: Request,
-  ): Promise<ApiResponse<CourseData>> {
+    @Query('editor') editor?: string,
+    @Query('revisionId') revisionId?: string,
+  ) {
     return {
-      data: await this.courses.getInstructorCourse(validateCourseId(id), user),
+      data:
+        editor === 'true'
+          ? await this.courses.editor(
+              validateCourseId(id),
+              user,
+              revisionId === undefined
+                ? undefined
+                : validateCourseId(revisionId),
+            )
+          : await this.courses.getInstructorCourse(validateCourseId(id), user),
       meta: { requestId: String(request.headers['x-request-id']) },
     };
   }

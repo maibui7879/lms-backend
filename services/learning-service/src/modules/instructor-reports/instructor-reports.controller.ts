@@ -38,6 +38,23 @@ function instructorContext(
 export class InstructorReportsController {
   constructor(private readonly reports: InstructorReportsService) {}
 
+  @Get('report-overview')
+  async overview(
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @CurrentUser() user: AuthUser,
+    @Headers('authorization') authorization: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const context = instructorContext(user, authorization, response);
+    const data = await this.reports.overview(
+      validateRequest('Uuid', id).toLowerCase(),
+      validateRequest('LearningReportDateQuery', query),
+      context,
+    );
+    return { data, meta: { requestId: context.requestId } };
+  }
+
   @Get('learners')
   async list(
     @Param('id') id: string,

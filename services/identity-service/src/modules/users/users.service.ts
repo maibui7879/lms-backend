@@ -12,6 +12,7 @@ import * as argon2 from 'argon2';
 import {
   DeepPartial,
   EntityManager,
+  In,
   IsNull,
   MoreThan,
   Repository,
@@ -415,6 +416,13 @@ export class UsersService {
       linkedinUrl: user.linkedinUrl ?? null,
       createdAt: user.createdAt.toISOString(),
     };
+  }
+
+  getLearnerNames(ids: string[]) {
+    return this.userRepo.find({
+      select: { id: true, displayName: true },
+      where: { id: In(ids), status: UserStatus.ACTIVE },
+    });
   }
 
   async getPublicProfile(userId: string) {

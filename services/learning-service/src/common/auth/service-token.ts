@@ -5,7 +5,9 @@ export function createServiceToken(
   target: 'identity' | 'course' | 'quiz',
   scope:
     | 'getUserAccess'
+    | 'getLearnerNames'
     | 'getUserSummary'
+    | 'getLearningStructures'
     | 'getLearningStructure'
     | 'checkCourseAccess'
     | 'getCourseItemMigrationContext'

@@ -192,3 +192,49 @@ describe('QuizService.get', () => {
     );
   });
 });
+
+it('restricts the editor to the active quiz owner and verifies course access', async () => {
+  const row = {
+    ...request,
+    id: quizId,
+    instructorId,
+    status: 'DRAFT',
+    assessmentVersion: 1,
+    version: 1,
+  };
+  const find = jest.fn().mockResolvedValue([]);
+  const quizEditor = jest.fn().mockResolvedValue({ course: { id: courseId } });
+  const service = new QuizService(
+    {
+      findOneBy: jest.fn().mockResolvedValue(row),
+      manager: { getRepository: () => ({ find }) },
+    } as never,
+    { quizEditor } as never,
+  );
+  for (const viewer of [
+    { ...instructor, id: courseId },
+    { ...instructor, role: 'STUDENT' as const },
+    { ...instructor, status: 'INACTIVE' as const },
+  ]) {
+    await expect(
+      service.editor(quizId, viewer, context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  }
+  expect(find).not.toHaveBeenCalled();
+  expect(quizEditor).not.toHaveBeenCalled();
+  await expect(
+    service.editor(quizId, instructor, context),
+  ).resolves.toMatchObject({
+    quiz: { id: quizId },
+    questions: [],
+    authoring: { course: { id: courseId } },
+  });
+  find.mockResolvedValueOnce(Array(101).fill({}));
+  await expect(
+    service.editor(quizId, instructor, context),
+  ).resolves.not.toHaveProperty('questions');
+  quizEditor.mockRejectedValueOnce(new ForbiddenException());
+  await expect(
+    service.editor(quizId, instructor, context),
+  ).rejects.toBeInstanceOf(ForbiddenException);
+});

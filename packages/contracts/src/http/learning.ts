@@ -1,6 +1,7 @@
 import type { Uuid } from './common';
+import type { LearnerProgressSummary } from '../internal/integration';
 import type { ProgressSyncStatus } from './quiz';
-import type { VersionRequest } from '../common/pagination';
+import type { VersionRequest, PageData } from '../common/pagination';
 
 export type LearningStatus =
   'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'OUTDATED' | 'RESET';
@@ -43,6 +44,12 @@ export interface LessonProgressData {
   status: LearningStatus;
   completedAt: string | null;
   items: ItemProgressData[];
+}
+/** Optional snapshot hints. contentVersion requires courseId at the endpoint.
+ * Learning still checks the current enrollment before returning any data. */
+export interface LearningContentQuery {
+  courseId?: Uuid;
+  contentVersion?: number;
 }
 export interface CompleteLessonRequest {
   completed: true;
@@ -105,6 +112,7 @@ export interface LearningDashboardCourse extends CourseProgressData {
   title: string;
   lastActivityAt: string;
   nextStep: LearningNextStep | null;
+  chapterAccess?: CourseChapterAccessData;
 }
 
 export interface LearningRecentQuiz {
@@ -117,6 +125,9 @@ export interface LearningRecentQuiz {
   gradedAt: string;
 }
 
+export interface LearningDashboardQuery {
+  includeChapters?: boolean;
+}
 export interface LearningDashboardData {
   courses: LearningDashboardCourse[];
   recentQuizzes: LearningRecentQuiz[];
@@ -299,4 +310,11 @@ export interface ProgressSyncData {
   status: ProgressSyncStatus;
   updatedAt: string | null;
   error: { code: 'PROJECTION_FAILED'; message: string } | null;
+}
+
+/** Initial approved-course report. Date filters apply only to analytics. */
+export interface LearningReportOverviewData {
+  statistics: LearningStatisticsData;
+  analytics: LearningAnalyticsData;
+  learners: PageData<LearnerProgressSummary>;
 }
