@@ -25,6 +25,12 @@ export interface CourseMetadata {
   /** Không truyền thì description được hiểu là văn bản thuần. */
   descriptionFormat?: 'PLAIN_TEXT' | 'HTML';
 }
+export interface PublicCourseQuery {
+  includeInstructor?: boolean;
+}
+export interface PublicCourseDetail extends CourseData {
+  instructorDisplayName?: string | null;
+}
 export interface CourseData extends CourseMetadata {
   category?: string[];
   id: Uuid;

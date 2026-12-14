@@ -169,6 +169,8 @@ export interface SchemaTypes {
   ProfileSecurity: Contracts.ProfileSecurity;
   ProgressSyncData: Contracts.ProgressSyncData;
   ProgressSyncStatus: Contracts.ProgressSyncStatus;
+  PublicCourseDetail: Contracts.PublicCourseDetail;
+  PublicCourseQuery: Contracts.PublicCourseQuery;
   PublicUserProfile: Contracts.PublicUserProfile;
   QuestionAuthoringDTO: Contracts.QuestionAuthoringDTO;
   QuestionDeliveryDTO: Contracts.QuestionDeliveryDTO;

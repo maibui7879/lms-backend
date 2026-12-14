@@ -431,8 +431,9 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     method: 'get',
     path: '/api/v1/courses/{id}',
     access: 'PUBLIC',
-    description: 'Lấy thông tin chi tiết của course theo quyền xem hiện tại.',
-    response: 'CourseData',
+    description: 'Khóa học đã xuất bản. includeInstructor=true chỉ bổ sung tên hiển thị công khai của giảng viên.',
+    query: 'PublicCourseQuery',
+    response: 'PublicCourseDetail',
     success: 200,
   },
   {
