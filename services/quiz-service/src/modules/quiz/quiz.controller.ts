@@ -92,7 +92,8 @@ export class QuizController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthUser,
     @Req() request: Request,
-  ): Promise<ApiResponse<QuizData>> {
+    @Query('editor') editor?: string,
+  ) {
     const context = {
       authorization: request.headers.authorization,
       mockUser:
@@ -101,6 +102,11 @@ export class QuizController {
           : undefined,
       requestId: String(request.headers['x-request-id']),
     };
+    if (editor === 'true')
+      return apiResponse(
+        await this.quizService.editor(id, user, context),
+        context.requestId,
+      );
     return apiResponse(
       await this.quizService.get(id, user, context),
       context.requestId,

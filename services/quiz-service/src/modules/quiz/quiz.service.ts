@@ -151,11 +151,7 @@ export class QuizService {
     };
   }
 
-  async get(
-    id: string,
-    user: AuthUser,
-    context: CourseRequestContext,
-  ): Promise<QuizData> {
+  private async readQuiz(id: string, user: AuthUser): Promise<QuizData> {
     if (user.status !== 'ACTIVE')
       throw new ForbiddenException({
         code: 'ACCOUNT_INACTIVE',
@@ -169,7 +165,7 @@ export class QuizService {
         message: 'Quiz was not found',
         details: {},
       });
-    const data = parseContract('QuizData', {
+    return parseContract('QuizData', {
       id: quiz.id,
       courseId: quiz.courseId,
       ...(quiz.revisionId ? { revisionId: quiz.revisionId } : {}),
@@ -183,13 +179,36 @@ export class QuizService {
       assessmentVersion: quiz.assessmentVersion,
       version: quiz.version,
     });
+  }
+
+  async editor(id: string, user: AuthUser, context: CourseRequestContext) {
+    const quiz = await this.readQuiz(id, user);
+    if (
+      user.role !== 'INSTRUCTOR' ||
+      quiz.instructorId.toLowerCase() !== user.id.toLowerCase()
+    )
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Quiz ownership required',
+        details: {},
+      });
+    const authoring = await this.course.quizEditor(quiz, context);
+    return { quiz, authoring };
+  }
+
+  async get(
+    id: string,
+    user: AuthUser,
+    context: CourseRequestContext,
+  ): Promise<QuizData> {
+    const data = await this.readQuiz(id, user);
     if (
       user.role === 'ADMIN' ||
       (user.role === 'INSTRUCTOR' &&
-        quiz.instructorId.toLowerCase() === user.id.toLowerCase())
+        data.instructorId.toLowerCase() === user.id.toLowerCase())
     ) {
       await this.course.requirePreviewAccess(
-        quiz.courseId,
+        data.courseId,
         context,
         user.role === 'ADMIN',
       );
@@ -201,7 +220,7 @@ export class QuizService {
         message: 'Course ownership or learner enrollment is required',
         details: {},
       });
-    if (quiz.status !== 'PUBLISHED')
+    if (data.status !== 'PUBLISHED')
       throw new ConflictException({
         code: 'QUIZ_NOT_AVAILABLE',
         message: 'Quiz is not published',
