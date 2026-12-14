@@ -20,7 +20,6 @@ import type {
   CourseQuery,
   CourseData,
   CourseLearnerData,
-  CourseOutlineData,
   CreateCourseRequest,
   PageData,
   PageQuery,
@@ -73,9 +72,14 @@ export class CoursesController {
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
     @Req() request: Request,
-  ): Promise<ApiResponse<CourseOutlineData>> {
+    @Query('summary') summary?: string,
+  ) {
+    const courseId = validateCourseId(id);
     return {
-      data: await this.courses.outline(validateCourseId(id), user),
+      data:
+        summary === 'true'
+          ? await this.courses.outlineSummary(courseId, user)
+          : await this.courses.outline(courseId, user),
       meta: { requestId: String(request.headers['x-request-id']) },
     };
   }

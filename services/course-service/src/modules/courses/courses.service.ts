@@ -131,6 +131,40 @@ export class CoursesService {
     }));
   }
 
+  // The detail page needs titles only. Resolve the same enrollment snapshot as the player.
+  async outlineSummary(id: string, user: AuthUser) {
+    const course = await this.findReadableCourse(id, user);
+    const where = {
+      courseId: id,
+      revisionId: course.publishedRevisionId ?? IsNull(),
+    };
+    const order = { order: 'ASC' } as const;
+    const [chapters, lessons] = await Promise.all([
+      this.chapters.find({ where, order, select: { id: true, title: true } }),
+      this.lessons.find({
+        where,
+        order,
+        select: { id: true, title: true, chapterId: true },
+      }),
+    ]);
+    const byChapter = new Map<string, Pick<Lesson, 'id' | 'title'>[]>();
+    for (const { id: lessonId, title, chapterId } of lessons) {
+      const group = byChapter.get(chapterId) ?? [];
+      group.push({ id: lessonId, title });
+      byChapter.set(chapterId, group);
+    }
+    return {
+      courseId: id,
+      contentVersion: course.contentVersion,
+      revisionId: course.publishedRevisionId ?? id,
+      chapters: chapters.map(({ id, title }) => ({
+        id,
+        title,
+        lessons: byChapter.get(id) ?? [],
+      })),
+    };
+  }
+
   async outline(id: string, user: AuthUser): Promise<CourseOutlineData> {
     return this.readOutline(await this.findReadableCourse(id, user));
   }

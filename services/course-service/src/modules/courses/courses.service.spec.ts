@@ -77,3 +77,57 @@ it('checks course ownership and scopes editor revisions to that course', async (
   );
   expect(findOneBy).toHaveBeenCalledWith({ id: 'revision', courseId: user.id });
 });
+
+it('uses enrolled version for summary, omits content and refuses access without enrollment', async () => {
+  const user = { ...getMockUser('instructorA'), role: 'STUDENT' as const };
+  const course = {
+    id: 'c',
+    instructorId: 'owner',
+    status: 'PUBLISHED',
+    contentVersion: 3,
+    publishedRevisionId: 'current',
+  };
+  const chapters = jest
+    .fn()
+    .mockResolvedValue([{ id: 'ch', title: 'Chapter' }]);
+  const lessons = jest
+    .fn()
+    .mockResolvedValue([{ id: 'l', chapterId: 'ch', title: 'Lesson' }]);
+  const enrollment = jest
+    .fn()
+    .mockResolvedValueOnce(null)
+    .mockResolvedValue({ contentVersion: 2 });
+  const revisions = jest
+    .fn()
+    .mockResolvedValueOnce({ id: 'older' })
+    .mockResolvedValue(null);
+  const service = new CoursesService(
+    { findOneBy: jest.fn().mockResolvedValue(course) } as never,
+    { find: chapters } as never,
+    { find: lessons } as never,
+    {} as never,
+    { findOneBy: enrollment } as never,
+    { findOneBy: revisions } as never,
+  );
+  await expect(service.outlineSummary('c', user)).rejects.toBeInstanceOf(
+    ForbiddenException,
+  );
+  expect(chapters).not.toHaveBeenCalled();
+  await expect(service.outlineSummary('c', user)).resolves.toEqual({
+    courseId: 'c',
+    revisionId: 'older',
+    contentVersion: 2,
+    chapters: [
+      { id: 'ch', title: 'Chapter', lessons: [{ id: 'l', title: 'Lesson' }] },
+    ],
+  });
+  for (const find of [chapters, lessons])
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { courseId: 'c', revisionId: 'older' },
+      }),
+    );
+  await expect(service.outlineSummary('c', user)).rejects.toThrow(
+    'enrolled course content version',
+  );
+});
