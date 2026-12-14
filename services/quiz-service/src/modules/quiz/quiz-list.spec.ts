@@ -70,6 +70,23 @@ describe('QuizService.listMine', () => {
       .mockResolvedValueOnce(rows);
   });
 
+  it('returns placement and version only for course editor requests', async () => {
+    const row = { ...rows[0], placement: 'LESSON', assessmentVersion: 3 };
+    query
+      .mockReset()
+      .mockResolvedValueOnce([{ total: 1 }])
+      .mockResolvedValueOnce([row]);
+    const page = await service.listMine(
+      { courseId, editor: true },
+      instructor,
+      context,
+    );
+    expect(page.items[0]).toMatchObject({
+      placement: 'LESSON',
+      assessmentVersion: 3,
+    });
+    expect(quizLocations).not.toHaveBeenCalled();
+  });
   it('resolves only the requested page in one batch and retains the revision', async () => {
     const row = { ...rows[0], revisionId: chapterId, assessmentVersion: 2 };
     query

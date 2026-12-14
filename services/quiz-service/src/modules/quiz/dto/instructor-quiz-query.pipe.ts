@@ -10,7 +10,7 @@ export class InstructorQuizQueryPipe implements PipeTransform<
 > {
   transform(
     value: unknown,
-  ): InstructorQuizQuery & { includeLocations?: boolean } {
+  ): InstructorQuizQuery & { includeLocations?: boolean; editor?: boolean } {
     const input =
       value && typeof value === 'object'
         ? { ...(value as Record<string, unknown>) }
@@ -31,7 +31,7 @@ export class InstructorQuizQueryPipe implements PipeTransform<
     }
 
     try {
-      const { includeLocations, ...rest } = input;
+      const { includeLocations, editor, ...rest } = input;
       if (
         includeLocations !== undefined &&
         includeLocations !== 'true' &&
@@ -47,6 +47,15 @@ export class InstructorQuizQueryPipe implements PipeTransform<
           message: 'Invalid instructor quiz query',
           details: {},
         });
+      if (editor !== undefined) {
+        if (
+          editor !== 'true' ||
+          !query.courseId ||
+          includeLocations !== undefined
+        )
+          throw new BadRequestException('Invalid editor query');
+        return { ...query, editor: true };
+      }
       return includeLocations === 'true'
         ? { ...query, includeLocations: true }
         : query;

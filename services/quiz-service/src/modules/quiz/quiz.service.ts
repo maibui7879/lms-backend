@@ -35,7 +35,10 @@ export class QuizService {
   ) {}
 
   async listMine(
-    query: InstructorQuizQuery & { includeLocations?: boolean },
+    query: InstructorQuizQuery & {
+      includeLocations?: boolean;
+      editor?: boolean;
+    },
     user: AuthUser,
     context: CourseRequestContext,
   ): Promise<PageData<InstructorQuizListItemData>> {
@@ -77,6 +80,7 @@ export class QuizService {
         courseId: string;
         revisionId: string | null;
         assessmentVersion: number;
+        placement: string;
         chapterId: string;
         lessonId: string | null;
         questionCount: number;
@@ -88,7 +92,7 @@ export class QuizService {
       `SELECT quiz.id,
               quiz.title,
               quiz.course_id AS "courseId",
-              ${query.includeLocations ? 'quiz.revision_id AS "revisionId",quiz.assessment_version AS "assessmentVersion",' : ''}
+              ${query.includeLocations || query.editor ? 'quiz.placement,quiz.revision_id AS "revisionId",quiz.assessment_version AS "assessmentVersion",' : ''}
               quiz.chapter_id AS "chapterId",
               quiz.lesson_id AS "lessonId",
               (SELECT count(*)::int
@@ -132,6 +136,10 @@ export class QuizService {
           status: row.status,
           createdAt: row.createdAt.toISOString(),
           policy: row.policy,
+        }),
+        ...(query.editor && {
+          placement: row.placement,
+          assessmentVersion: row.assessmentVersion,
         }),
         ...(locations && {
           location: { ...locations.get(row.id), revisionId: row.revisionId },
