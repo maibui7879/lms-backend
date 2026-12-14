@@ -172,9 +172,20 @@ export class InstructorCoursesController {
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
     @Req() request: Request,
-  ): Promise<ApiResponse<CourseData>> {
+    @Query('editor') editor?: string,
+    @Query('revisionId') revisionId?: string,
+  ) {
     return {
-      data: await this.courses.getInstructorCourse(validateCourseId(id), user),
+      data:
+        editor === 'true'
+          ? await this.courses.editor(
+              validateCourseId(id),
+              user,
+              revisionId === undefined
+                ? undefined
+                : validateCourseId(revisionId),
+            )
+          : await this.courses.getInstructorCourse(validateCourseId(id), user),
       meta: { requestId: String(request.headers['x-request-id']) },
     };
   }

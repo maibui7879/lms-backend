@@ -52,3 +52,28 @@ it('scopes each location batch to the active owner and rejects malformed or over
     [expect.any(String), user.id],
   );
 });
+
+it('checks course ownership and scopes editor revisions to that course', async () => {
+  const user = getMockUser('instructorA');
+  const findOneBy = jest.fn().mockResolvedValue(null);
+  const service = new CoursesService(
+    {
+      findOneBy: jest
+        .fn()
+        .mockResolvedValue({ id: user.id, instructorId: user.id }),
+    } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    { findOneBy } as never,
+  );
+  await expect(
+    service.editor(user.id, { ...user, id: 'another' }, 'revision'),
+  ).rejects.toBeInstanceOf(ForbiddenException);
+  expect(findOneBy).not.toHaveBeenCalled();
+  await expect(service.editor(user.id, user, 'revision')).rejects.toThrow(
+    'Course revision not found',
+  );
+  expect(findOneBy).toHaveBeenCalledWith({ id: 'revision', courseId: user.id });
+});

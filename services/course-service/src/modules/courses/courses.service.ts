@@ -132,28 +132,38 @@ export class CoursesService {
   }
 
   async outline(id: string, user: AuthUser): Promise<CourseOutlineData> {
-    const course = await this.findReadableCourse(id, user);
+    return this.readOutline(await this.findReadableCourse(id, user));
+  }
+
+  private async readOutline(
+    course: Pick<Course, 'id' | 'publishedRevisionId' | 'contentVersion'>,
+    revision = false,
+  ): Promise<CourseOutlineData> {
+    const { id } = course;
+    const order = revision
+      ? ({ order: 'ASC', id: 'ASC' } as const)
+      : ({ order: 'ASC' } as const);
     const [chapters, lessons, items] = await Promise.all([
       this.chapters.find({
         where: {
           courseId: id,
           revisionId: course.publishedRevisionId ?? IsNull(),
         },
-        order: { order: 'ASC' },
+        order,
       }),
       this.lessons.find({
         where: {
           courseId: id,
           revisionId: course.publishedRevisionId ?? IsNull(),
         },
-        order: { order: 'ASC' },
+        order,
       }),
       this.items.find({
         where: {
           courseId: id,
           revisionId: course.publishedRevisionId ?? IsNull(),
         },
-        order: { order: 'ASC' },
+        order,
       }),
     ]);
     return {
@@ -170,7 +180,7 @@ export class CoursesService {
               .filter((item) => item.lessonId === lesson.id)
               .map((item) => ({
                 ...learningItemData(item),
-                contentVersion: course.contentVersion,
+                ...(revision ? {} : { contentVersion: course.contentVersion }),
               })),
           })),
       })),
@@ -595,12 +605,57 @@ export class CoursesService {
   }
 
   async getInstructorCourse(id: string, user: AuthUser): Promise<CourseData> {
+    return courseData(await this.ownedCourse(id, user));
+  }
+
+  async editor(id: string, user: AuthUser, revisionId?: string) {
+    const course = await this.ownedCourse(id, user);
+    let revision: CourseRevision | null = null;
+    if (revisionId) {
+      revision = await this.revisions.findOneBy({
+        id: revisionId,
+        courseId: id,
+      });
+      if (!revision) throw new NotFoundException('Course revision not found');
+    } else if (course.status === 'PUBLISHED') {
+      // Same priority as the instructor work list, without paging through history.
+      revision = await this.revisions
+        .createQueryBuilder('r')
+        .where('r."courseId" = :id', { id })
+        .andWhere(
+          `(r.status IN ('DRAFT','IN_REVIEW') OR (r.status='REJECTED' AND r."baseContentVersion"=:version))`,
+          { version: course.contentVersion },
+        )
+        .orderBy("(r.status='REJECTED')", 'ASC')
+        .addOrderBy('r.createdAt', 'DESC')
+        .addOrderBy('r.id', 'ASC')
+        .getOne();
+    }
+    const outline = revision
+      ? await this.readOutline(
+          {
+            id,
+            publishedRevisionId: revision.id,
+            contentVersion:
+              revision.contentVersion ?? revision.baseContentVersion,
+          },
+          true,
+        )
+      : await this.readOutline(course);
+    return {
+      course: courseData(course),
+      revision: revision ? revisionData(revision) : null,
+      outline,
+    };
+  }
+
+  private async ownedCourse(id: string, user: AuthUser) {
     this.requireInstructor(user);
     const course = await this.repository.findOneBy({ id });
     if (!course) throw new NotFoundException('Course not found');
     if (course.instructorId !== user.id)
       throw new ForbiddenException('Course ownership required');
-    return courseData(course);
+    return course;
   }
 
   async get(id: string): Promise<CourseData> {
