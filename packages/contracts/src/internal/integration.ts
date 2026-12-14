@@ -120,7 +120,15 @@ export type CourseProgressSummary = Omit<
   CourseProgressData,
   'userId' | 'enrollmentId'
 >;
+export interface LearnerNamesRequest {
+  userIds: Uuid[];
+}
+export interface LearnerName {
+  id: Uuid;
+  displayName: string;
+}
 export interface LearnerProgressSummary {
+  displayName?: string | null;
   userId: Uuid;
   progress: CourseProgressSummary;
 }

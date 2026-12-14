@@ -119,6 +119,8 @@ export interface SchemaTypes {
   ItemProgressData: Contracts.ItemProgressData;
   JwtClaims: Contracts.JwtClaims;
   LearnerAssessmentSummary: Contracts.LearnerAssessmentSummary;
+  LearnerName: Contracts.LearnerName;
+  LearnerNamesRequest: Contracts.LearnerNamesRequest;
   LearnerProgressDetail: Contracts.LearnerProgressDetail;
   LearnerProgressSummary: Contracts.LearnerProgressSummary;
   LearningAnalyticsData: Contracts.LearningAnalyticsData;

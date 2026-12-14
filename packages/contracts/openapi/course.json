@@ -14073,6 +14073,42 @@
         ],
         "additionalProperties": false
       },
+      "LearnerName": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "id",
+          "displayName"
+        ],
+        "additionalProperties": false
+      },
+      "LearnerNamesRequest": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "userIds"
+        ],
+        "additionalProperties": false
+      },
       "LearnerProgressDetail": {
         "type": "object",
         "properties": {
@@ -14114,6 +14150,18 @@
               }
             ]
           },
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            ]
+          },
           "userId": {
             "type": "string",
             "format": "uuid"
@@ -14133,6 +14181,18 @@
       "LearnerProgressSummary": {
         "type": "object",
         "properties": {
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            ]
+          },
           "userId": {
             "type": "string",
             "format": "uuid"

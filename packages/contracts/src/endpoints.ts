@@ -1665,6 +1665,18 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     success: 200,
   },
   {
+    operationId: 'getLearnerNames',
+    service: 'identity',
+    method: 'post',
+    path: '/api/v1/internal/users/learner-names',
+    access: 'INTERNAL',
+    description: 'Learning lấy tên hiển thị của 1–100 tài khoản đang hoạt động trong danh sách học viên được phép xem.',
+    request: 'LearnerNamesRequest',
+    response: 'LearnerName',
+    array: true,
+    success: 200,
+  },
+  {
     operationId: 'getNotificationAdministrators',
     service: 'identity',
     method: 'get',
