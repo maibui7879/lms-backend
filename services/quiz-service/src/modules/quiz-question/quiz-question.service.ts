@@ -78,19 +78,7 @@ export class QuizQuestionService {
       take: limit,
     });
     return {
-      items: rows.map((row) =>
-        parseContract('QuestionAuthoringDTO', {
-          id: row.id,
-          type: row.type,
-          prompt: row.prompt,
-          choices: row.choices,
-          points: Number(row.points),
-          correctChoiceIds: row.correctChoiceIds,
-          skillIds: row.skillIds,
-          explanation: row.explanation,
-          version: row.version,
-        }),
-      ),
+      items: rows.map(authoringQuestion),
       page,
       limit,
       total,
@@ -397,4 +385,18 @@ export class QuizQuestionService {
       version: result.version,
     });
   }
+}
+
+export function authoringQuestion(row: QuizQuestion): QuestionAuthoringDTO {
+  return parseContract('QuestionAuthoringDTO', {
+    id: row.id,
+    type: row.type,
+    prompt: row.prompt,
+    choices: row.choices,
+    points: Number(row.points),
+    correctChoiceIds: row.correctChoiceIds,
+    skillIds: row.skillIds,
+    explanation: row.explanation,
+    version: row.version,
+  });
 }

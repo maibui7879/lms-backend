@@ -21,6 +21,7 @@ import type {
 } from '@lms/contracts';
 import type { Repository } from 'typeorm';
 import { QuizAttempt } from '../quiz-attempt/entities/quiz-attempt.entity';
+import { authoringQuestion } from '../quiz-question/quiz-question.service';
 import { QuizQuestion } from '../quiz-question/entities/quiz-question.entity';
 import type { CourseRequestContext } from '../../integrations/course.client';
 import { CourseClient } from '../../integrations/course.client';
@@ -192,8 +193,21 @@ export class QuizService {
         message: 'Quiz ownership required',
         details: {},
       });
-    const authoring = await this.course.quizEditor(quiz, context);
-    return { quiz, authoring };
+    // Same access as the question list: only return data after Course confirms ownership.
+    const [authoring, rows] = await Promise.all([
+      this.course.quizEditor(quiz, context),
+      this.quizzes.manager.getRepository(QuizQuestion).find({
+        where: { quizId: quiz.id },
+        order: { sortOrder: 'ASC', id: 'ASC' },
+        take: 101,
+      }),
+    ]);
+    // Larger quizzes keep the paginated loader; never present a truncated list.
+    return {
+      quiz,
+      authoring,
+      ...(rows.length <= 100 && { questions: rows.map(authoringQuestion) }),
+    };
   }
 
   async get(
