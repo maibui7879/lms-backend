@@ -19,6 +19,7 @@ import type {
   AuthUser,
   CourseQuery,
   CourseData,
+  PublicCourseDetail,
   CourseLearnerData,
   CreateCourseRequest,
   PageData,
@@ -28,6 +29,7 @@ import type {
   VersionRequest,
 } from '@lms/contracts';
 import type { Request } from 'express';
+import { instructorDisplayName } from '../../common/instructor-display-name';
 import { CoursesService } from './courses.service';
 import { CourseOwnerGuard } from './course-owner.guard';
 import { CreateCoursePipe } from './dto/create-course.dto';
@@ -102,9 +104,19 @@ export class CoursesController {
   async get(
     @Param('id') id: string,
     @Req() request: Request,
-  ): Promise<ApiResponse<CourseData>> {
+    @Query('includeInstructor') includeInstructor?: string,
+  ): Promise<ApiResponse<PublicCourseDetail>> {
+    const course = await this.courses.get(validateCourseId(id));
     return {
-      data: await this.courses.get(validateCourseId(id)),
+      data:
+        includeInstructor === 'true'
+          ? {
+              ...course,
+              instructorDisplayName: await instructorDisplayName(
+                course.instructorId,
+              ),
+            }
+          : course,
       meta: { requestId: String(request.headers['x-request-id']) },
     };
   }
