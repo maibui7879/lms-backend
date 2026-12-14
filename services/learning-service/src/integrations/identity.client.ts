@@ -6,8 +6,26 @@ import type { CourseRequestContext } from './course.client';
 
 @Injectable()
 export class IdentityClient {
+  async learnerNames(userIds: string[], requestId: string) {
+    const names = new Map<string, string>();
+    if (!userIds.length) return names;
+    const data = await this.request(
+      'learner-names',
+      'getLearnerNames',
+      requestId,
+      userIds,
+    );
+    if (!Array.isArray(data))
+      throw apiError('SERVICE_UNAVAILABLE', 'Invalid learner names');
+    for (const value of data) {
+      const { id, displayName } = parseContract('LearnerName', value);
+      if (userIds.includes(id)) names.set(id, displayName);
+    }
+    return names;
+  }
+
   async accessStatus(userId: string, requestId?: string) {
-    const data = await this.get(userId, 'getUserAccess', requestId);
+    const data = await this.request(userId, 'getUserAccess', requestId);
     try {
       const access = parseContract('UserAccessStatus', data);
       if (access.userId.toLowerCase() !== userId.toLowerCase())
@@ -25,7 +43,7 @@ export class IdentityClient {
     userId,
     requestId,
   }: CourseRequestContext): Promise<string> {
-    const data = await this.get(userId, 'getUserSummary', requestId);
+    const data = await this.request(userId, 'getUserSummary', requestId);
     try {
       const profile = parseContract('UserSummary', data);
       const name = profile.displayName
@@ -47,10 +65,11 @@ export class IdentityClient {
     }
   }
 
-  private async get(
+  private async request(
     userId: string,
-    scope: 'getUserAccess' | 'getUserSummary',
+    scope: 'getUserAccess' | 'getUserSummary' | 'getLearnerNames',
     requestId?: string,
+    userIds?: string[],
   ): Promise<unknown> {
     const base = process.env.IDENTITY_URL;
     if (!base)
@@ -61,7 +80,9 @@ export class IdentityClient {
       const response = await fetch(
         new URL(`/api/v1/internal/users/${userId}${suffix}`, base),
         {
+          ...(userIds && { method: 'POST', body: JSON.stringify({ userIds }) }),
           headers: {
+            ...(userIds && { 'Content-Type': 'application/json' }),
             Authorization: `Bearer ${token}`,
             ...(requestId ? { 'X-Request-Id': requestId } : {}),
           },

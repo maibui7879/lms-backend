@@ -2,7 +2,7 @@ import { InstructorReportsService } from './instructor-reports.service';
 import { CourseClient } from '../../integrations/course.client';
 import { ProgressService } from '../progress/progress.service';
 import { MasteryService } from '../mastery/mastery.service';
-import { LearningDatabase } from '../../database/learning-database';
+import { IdentityClient } from '../../integrations/identity.client';
 
 const context = {
   userId: 'teacher',
@@ -16,7 +16,7 @@ function setup() {
     { learnerPage } as unknown as CourseClient,
     { reportingProgressBatch: async () => [] } as unknown as ProgressService,
     {} as MasteryService,
-    {} as LearningDatabase,
+    { learnerNames: async () => new Map() } as unknown as IdentityClient,
   );
   return { reports, learnerPage };
 }
@@ -79,8 +79,9 @@ it('INS computes the overview once and keeps earlier enrollment versions separat
     ) => {
       expect(await versions.get('a:1')).toBe('old');
       expect(await versions.get('a:2')).toBe('published');
-      return [0, 100].map((lessonProgressPercent) => ({
+      return [0, 100].map((lessonProgressPercent, index) => ({
         progress: {
+          userId: String(index + 1),
           lessonProgressPercent,
           status: lessonProgressPercent ? 'COMPLETED' : 'NOT_STARTED',
         },
@@ -89,11 +90,12 @@ it('INS computes the overview once and keeps earlier enrollment versions separat
       }));
     },
   );
+  const learnerNames = jest.fn(async () => new Map([['2', 'An']]));
   const reports = new InstructorReportsService(
     course as unknown as CourseClient,
     { reportStructures, reportingProgressBatch } as unknown as ProgressService,
     {} as MasteryService,
-    {} as LearningDatabase,
+    { learnerNames } as unknown as IdentityClient,
   );
   const result = await reports.overview('a', {}, context);
   expect(result.statistics).toMatchObject({
@@ -102,7 +104,11 @@ it('INS computes the overview once and keeps earlier enrollment versions separat
     averageProgressPercent: 50,
   });
   expect(result.analytics.enrolledCount).toBe(2);
-  expect(result.learners.items).toHaveLength(2);
+  expect(learnerNames).toHaveBeenCalledWith(['1', '2'], context.requestId);
+  expect(result.learners.items.map((row) => row.displayName)).toEqual([
+    null,
+    'An',
+  ]);
   expect(reportingProgressBatch).toHaveBeenCalledTimes(1);
   expect(reportStructures).toHaveBeenCalledWith(
     [

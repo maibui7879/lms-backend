@@ -19,7 +19,7 @@ import type {
   PageQuery,
 } from '@lms/contracts';
 import { apiError } from '../../common/api-error';
-import { LearningDatabase } from '../../database/learning-database';
+import { IdentityClient } from '../../integrations/identity.client';
 import { CourseClient } from '../../integrations/course.client';
 import type { CourseRequestContext } from '../../integrations/course.client';
 import { MasteryService } from '../mastery/mastery.service';
@@ -109,8 +109,21 @@ export class InstructorReportsService {
     private readonly course: CourseClient,
     private readonly progress: ProgressService,
     private readonly mastery: MasteryService,
-    _database: LearningDatabase,
+    private readonly identity: IdentityClient,
   ) {}
+
+  private async pageNames(
+    rows: CourseLearnerData[],
+    context: CourseRequestContext,
+  ) {
+    // Only resolve IDs from the authorized Course roster, never caller-supplied IDs.
+    return this.identity
+      .learnerNames(
+        rows.map((row) => row.userId),
+        context.requestId,
+      )
+      .catch(() => new Map<string, string>());
+  }
 
   async overview(
     courseId: string,
@@ -128,11 +141,14 @@ export class InstructorReportsService {
       course.moderationStatus === 'SUSPENDED'
     )
       throw apiError('FORBIDDEN', 'Reports require an approved course');
-    const results = await this.progress.reportingProgressBatch(
-      cohort.learners.map((row) => row.enrollment),
-      context,
-      cohort.structures,
-    );
+    const [names, results] = await Promise.all([
+      this.pageNames(cohort.learners.slice(0, 20), context),
+      this.progress.reportingProgressBatch(
+        cohort.learners.map((row) => row.enrollment),
+        context,
+        cohort.structures,
+      ),
+    ]);
     return {
       statistics: this.aggregateStatistics(courseId, results),
       analytics: this.aggregateAnalytics(courseId, results, included),
@@ -140,7 +156,12 @@ export class InstructorReportsService {
         page: 1,
         limit: 20,
         total: results.length,
-        items: results.slice(0, 20).map(({ progress }) => summarize(progress)),
+        items: results
+          .slice(0, 20)
+          .map(({ progress }) => ({
+            ...summarize(progress),
+            displayName: names.get(progress.userId) ?? null,
+          })),
       },
     };
   }
@@ -163,11 +184,17 @@ export class InstructorReportsService {
           items: head.items.slice(offset, offset + query.limit),
         }
       : await this.learnerPage(courseId, context, query);
-    const results = await this.progress.reportingProgressBatch(
-      items.map((i) => i.enrollment),
-      context,
-    );
-    const summaries = results.map(({ progress }) => summarize(progress));
+    const [names, results] = await Promise.all([
+      this.pageNames(items, context),
+      this.progress.reportingProgressBatch(
+        items.map((i) => i.enrollment),
+        context,
+      ),
+    ]);
+    const summaries = results.map(({ progress }) => ({
+      ...summarize(progress),
+      displayName: names.get(progress.userId) ?? null,
+    }));
     return { ...page, items: summaries };
   }
 
