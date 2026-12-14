@@ -8,7 +8,9 @@ export class InstructorQuizQueryPipe implements PipeTransform<
   unknown,
   InstructorQuizQuery
 > {
-  transform(value: unknown): InstructorQuizQuery {
+  transform(
+    value: unknown,
+  ): InstructorQuizQuery & { includeLocations?: boolean } {
     const input =
       value && typeof value === 'object'
         ? { ...(value as Record<string, unknown>) }
@@ -29,7 +31,14 @@ export class InstructorQuizQueryPipe implements PipeTransform<
     }
 
     try {
-      const query = parseContract('InstructorQuizQuery', input);
+      const { includeLocations, ...rest } = input;
+      if (
+        includeLocations !== undefined &&
+        includeLocations !== 'true' &&
+        includeLocations !== 'false'
+      )
+        throw new BadRequestException('Invalid includeLocations');
+      const query = parseContract('InstructorQuizQuery', rest);
       const page = query.page ?? 1;
       const limit = query.limit ?? 20;
       if (!Number.isSafeInteger((page - 1) * limit))
@@ -38,7 +47,9 @@ export class InstructorQuizQueryPipe implements PipeTransform<
           message: 'Invalid instructor quiz query',
           details: {},
         });
-      return query;
+      return includeLocations === 'true'
+        ? { ...query, includeLocations: true }
+        : query;
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
       if (error instanceof ContractValidationError)

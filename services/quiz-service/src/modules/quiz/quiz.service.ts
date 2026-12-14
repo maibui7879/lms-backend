@@ -35,7 +35,7 @@ export class QuizService {
   ) {}
 
   async listMine(
-    query: InstructorQuizQuery,
+    query: InstructorQuizQuery & { includeLocations?: boolean },
     user: AuthUser,
     context: CourseRequestContext,
   ): Promise<PageData<InstructorQuizListItemData>> {
@@ -65,24 +65,18 @@ export class QuizService {
     }
 
     const where = conditions.join(' AND ');
-    const [countResult] = await this.quizzes.manager.query<{ total: number }[]>(
+    const countRequest = this.quizzes.manager.query<{ total: number }[]>(
       `SELECT count(*)::int AS total FROM quizzes quiz WHERE ${where}`,
       parameters,
     );
-    const total = countResult?.total;
-    if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0)
-      throw new InternalServerErrorException({
-        code: 'INTERNAL_ERROR',
-        message: 'Invalid quiz list count result',
-        details: {},
-      });
-
     const listParameters = [...parameters, limit, (page - 1) * limit];
-    const rows = await this.quizzes.manager.query<
+    const listRequest = this.quizzes.manager.query<
       {
         id: string;
         title: string;
         courseId: string;
+        revisionId: string | null;
+        assessmentVersion: number;
         chapterId: string;
         lessonId: string | null;
         questionCount: number;
@@ -94,6 +88,7 @@ export class QuizService {
       `SELECT quiz.id,
               quiz.title,
               quiz.course_id AS "courseId",
+              ${query.includeLocations ? 'quiz.revision_id AS "revisionId",quiz.assessment_version AS "assessmentVersion",' : ''}
               quiz.chapter_id AS "chapterId",
               quiz.lesson_id AS "lessonId",
               (SELECT count(*)::int
@@ -110,9 +105,24 @@ export class QuizService {
       listParameters,
     );
 
+    const [[countResult], rows] = await Promise.all([
+      countRequest,
+      listRequest,
+    ]);
+    const total = countResult?.total;
+    if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0)
+      throw new InternalServerErrorException({
+        code: 'INTERNAL_ERROR',
+        message: 'Invalid quiz list count result',
+        details: {},
+      });
+
+    const locations = query.includeLocations
+      ? await this.course.quizLocations(rows, context)
+      : undefined;
     return {
-      items: rows.map((row) =>
-        parseContract('InstructorQuizListItemData', {
+      items: rows.map((row) => ({
+        ...parseContract('InstructorQuizListItemData', {
           id: row.id,
           title: row.title,
           courseId: row.courseId,
@@ -123,7 +133,10 @@ export class QuizService {
           createdAt: row.createdAt.toISOString(),
           policy: row.policy,
         }),
-      ),
+        ...(locations && {
+          location: { ...locations.get(row.id), revisionId: row.revisionId },
+        }),
+      })),
       page,
       limit,
       total,

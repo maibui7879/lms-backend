@@ -19,6 +19,67 @@ export interface CourseRequestContext {
 @Injectable()
 export class CourseClient {
   /** Course Service is the authority for the current course owner. */
+  async quizLocations(
+    rows: {
+      id: string;
+      courseId: string;
+      revisionId: string | null;
+      chapterId: string;
+      lessonId: string | null;
+      assessmentVersion: number;
+    }[],
+    context: CourseRequestContext,
+  ) {
+    const locations = new Map<
+      string,
+      {
+        courseTitle: string;
+        chapterTitle: string | null;
+        lessonTitle: string | null;
+      }
+    >();
+    for (let start = 0; start < rows.length; start += 20) {
+      const page = rows.slice(start, start + 20);
+      const refs = page
+        .map((r) =>
+          [
+            r.id,
+            r.courseId,
+            r.revisionId,
+            r.chapterId,
+            r.lessonId,
+            r.assessmentVersion,
+          ].join(':'),
+        )
+        .join(',');
+      const data = await this.get(
+        '/api/v1/instructor/quiz-locations?refs=' + encodeURIComponent(refs),
+        context,
+        'NOT_COURSE_OWNER',
+      );
+      if (!Array.isArray(data) || data.length !== page.length)
+        throw this.domainError(
+          'SERVICE_UNAVAILABLE',
+          'Incomplete quiz locations',
+        );
+      for (const { id, courseTitle, chapterTitle, lessonTitle } of data) {
+        if (
+          !page.some((r) => r.id === id) ||
+          locations.has(id) ||
+          typeof courseTitle !== 'string' ||
+          (chapterTitle !== null && typeof chapterTitle !== 'string') ||
+          (lessonTitle !== null && typeof lessonTitle !== 'string')
+        )
+          throw this.domainError(
+            'SERVICE_UNAVAILABLE',
+            'Invalid quiz location',
+          );
+        locations.set(id, { courseTitle, chapterTitle, lessonTitle });
+      }
+    }
+    return locations;
+  }
+
   async managedCourseIds(
     userId: string,
     context: CourseRequestContext,
