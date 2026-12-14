@@ -153,6 +153,19 @@ export class EnrollmentStatisticsController {
 export class InstructorCoursesController {
   constructor(private readonly courses: CoursesService) {}
 
+  @Get('quiz-locations')
+  @UseGuards(CourseAuthGuard)
+  async quizLocations(
+    @Query('refs') refs: string,
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ) {
+    return {
+      data: await this.courses.quizLocations(refs, user),
+      meta: { requestId: String(request.headers['x-request-id']) },
+    };
+  }
+
   @Get('courses/:id')
   @UseGuards(CourseAuthGuard)
   async get(

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -245,6 +246,66 @@ export class CoursesService {
       limit,
       total,
     };
+  }
+
+  // Direct IDs win. Cloned locations must match the quiz and version uniquely.
+  async quizLocations(refs: string, user: AuthUser) {
+    this.requireInstructor(user);
+    const rows = typeof refs === 'string' ? refs.split(',') : [];
+    if (!rows.length || rows.length > 20)
+      throw new BadRequestException('Invalid quiz location batch');
+    const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+    const keys = rows.map((row) => {
+      const fields = row.split(':');
+      const [id, course, revision, chapter, lesson, version] = fields;
+      if (
+        fields.length !== 6 ||
+        ![id, course, chapter, revision || id, lesson || id].every((value) =>
+          uuid.test(value),
+        ) ||
+        !/^[1-9][0-9]*$/.test(version) ||
+        !Number.isSafeInteger(Number(version))
+      )
+        throw new BadRequestException('Invalid quiz reference');
+      return {
+        id,
+        course,
+        revision: revision || null,
+        chapter,
+        lesson: lesson || null,
+        version,
+      };
+    });
+    return this.repository.manager.query<
+      {
+        id: string;
+        courseTitle: string;
+        chapterTitle: string | null;
+        lessonTitle: string | null;
+      }[]
+    >(
+      `
+      SELECT q.id,c.title AS "courseTitle",pos.chapter AS "chapterTitle",pos.lesson AS "lessonTitle"
+      FROM jsonb_to_recordset($1::jsonb) AS q(id uuid,course uuid,revision uuid,chapter uuid,lesson uuid,version text)
+      JOIN courses c ON c.id=q.course AND c."instructorId"=$2
+      LEFT JOIN LATERAL (
+        SELECT candidates.* FROM (
+          SELECT ch.title AS chapter,l.title AS lesson,count(*) OVER () AS matches,
+                 (ch.id=q.chapter AND l.id IS NOT DISTINCT FROM q.lesson) AS direct
+          FROM chapters ch
+          LEFT JOIN lessons l ON q.lesson IS NOT NULL AND l."chapterId"=ch.id
+            AND l."courseId"=c.id AND l."revisionId" IS NOT DISTINCT FROM ch."revisionId"
+          WHERE ch."courseId"=c.id AND ch."revisionId" IS NOT DISTINCT FROM COALESCE(q.revision,c."publishedRevisionId")
+            AND ((ch.id=q.chapter AND l.id IS NOT DISTINCT FROM q.lesson)
+              OR (q.lesson IS NULL AND ch."endSectionQuiz"->>'quizId'=q.id::text AND ch."endSectionQuiz"->>'assessmentVersion'=q.version)
+              OR EXISTS (SELECT 1 FROM learning_items i WHERE i."lessonId"=l.id AND i."courseId"=c.id
+                AND i."revisionId" IS NOT DISTINCT FROM ch."revisionId" AND i.type='QUIZ'
+                AND i."quizId"=q.id AND i."assessmentVersion"::text=q.version))
+        ) candidates WHERE direct OR matches=1
+      ) pos ON true
+    `,
+      [JSON.stringify(keys), user.id],
+    );
   }
 
   async listInstructorCourses(
