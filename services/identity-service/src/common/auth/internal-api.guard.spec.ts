@@ -124,6 +124,19 @@ describe('InternalApiGuard - Service-to-Service RS256 JWT & Strict Operation Sco
     expect(guard.canActivate(context)).toBe(true);
   });
 
+  it('limits learner name lookups to Learning', () => {
+    for (const sub of ['learning-service', 'course-service']) {
+      const token = signInternalJwt({ sub, scope: 'getLearnerNames' });
+      const { context, guard } = makeContext(
+        'Bearer ' + token,
+        'getLearnerNames',
+      );
+      if (sub === 'learning-service')
+        expect(guard.canActivate(context)).toBe(true);
+      else expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
+    }
+  });
+
   it('allows notification-service to get user access', () => {
     const token = signInternalJwt({ sub: 'notification-service' });
     const { context, guard } = makeContext(`Bearer ${token}`, 'getUserAccess');
