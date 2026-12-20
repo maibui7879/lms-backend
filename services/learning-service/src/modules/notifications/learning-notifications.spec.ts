@@ -95,6 +95,9 @@ function progressHarness() {
   } as unknown as EntityManager;
   const course = {
     structure: jest.fn(async () => original),
+    structures: jest.fn(async (enrollments: (typeof enrollment)[]) =>
+      enrollments.map(() => original),
+    ),
     enrollments: async function* () {
       yield enrollment;
     },

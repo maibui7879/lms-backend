@@ -48,18 +48,27 @@ function fixture() {
   });
   let active = 0,
     peak = 0;
-  const course = {
-    enrollments: jest.fn(async function* (ctx: typeof context) {
-      if (ctx.userId === initial.userId) yield* rows.map((r) => r.enrollment);
-    }),
-    structure: jest.fn(async (enrollment: EnrollmentSnapshotData) => {
+  const structure = jest.fn(
+    async (enrollment: EnrollmentSnapshotData, _ctx?: typeof context) => {
       active++;
       peak = Math.max(peak, active);
       await new Promise<void>((resolve) => setImmediate(resolve));
       active--;
       return rows.find((r) => r.enrollment.courseId === enrollment.courseId)!
         .snapshot;
+    },
+  );
+  const course = {
+    enrollments: jest.fn(async function* (ctx: typeof context) {
+      if (ctx.userId === initial.userId) yield* rows.map((r) => r.enrollment);
     }),
+    structure,
+    structures: jest.fn(
+      async (enrollments: EnrollmentSnapshotData[], ctx: typeof context) =>
+        Promise.all(
+          enrollments.map((enrollment) => structure(enrollment, ctx)),
+        ),
+    ),
   };
   const storedAt = new Date('2026-12-01T10:00:00Z');
   const complete = jest.fn(async (_scope, id: string) => ({
