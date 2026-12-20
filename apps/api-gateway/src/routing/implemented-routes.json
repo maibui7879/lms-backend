@@ -370,21 +370,7 @@
     "path": "/api/v1/attempts/me",
     "access": "AUTHENTICATED",
     "operationId": "quiz_QuizAnswerController_listMine",
-    "success": 200,
-    "querySchema": {
-      "type": "object",
-      "properties": {
-        "quizId": {
-          "type": "string"
-        },
-        "page": {
-          "type": "number"
-        },
-        "limit": {
-          "type": "number"
-        }
-      }
-    }
+    "success": 200
   },
   {
     "service": "identity",
@@ -994,7 +980,15 @@
     "path": "/api/v1/courses/{id}",
     "access": "PUBLIC",
     "operationId": "course_CoursesController_get",
-    "success": 200
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "includeInstructor": {
+          "type": "string"
+        }
+      }
+    }
   },
   {
     "service": "course",
@@ -1248,7 +1242,15 @@
     "path": "/api/v1/courses/{id}/outline",
     "access": "AUTHENTICATED",
     "operationId": "course_CoursesController_outline",
-    "success": 200
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string"
+        }
+      }
+    }
   },
   {
     "service": "course",
@@ -1578,7 +1580,34 @@
     "path": "/api/v1/instructor/courses/{id}",
     "access": "AUTHENTICATED",
     "operationId": "course_InstructorCoursesController_get",
-    "success": 200
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "editor": {
+          "type": "string"
+        },
+        "revisionId": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "service": "course",
+    "method": "get",
+    "path": "/api/v1/instructor/quiz-locations",
+    "access": "AUTHENTICATED",
+    "operationId": "course_InstructorCoursesController_quizLocations",
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "refs": {
+          "type": "string"
+        }
+      }
+    }
   },
   {
     "service": "course",
@@ -1696,7 +1725,18 @@
     "path": "/api/v1/learning/courses/{id}/progress",
     "access": "AUTHENTICATED",
     "operationId": "learning_ProgressController_getCourseProgress",
-    "success": 200
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "includePlayer": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        }
+      }
+    }
   },
   {
     "service": "learning",
@@ -1937,7 +1977,18 @@
     "path": "/api/v1/learning/me/dashboard",
     "access": "AUTHENTICATED",
     "operationId": "learning_DashboardController_getDashboard",
-    "success": 200
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "includeChapters": {
+          "type": "string"
+        },
+        "includeQuizzes": {
+          "type": "string"
+        }
+      }
+    }
   },
   {
     "service": "learning",
@@ -2129,7 +2180,15 @@
     "path": "/api/v1/quizzes/{id}",
     "access": "AUTHENTICATED",
     "operationId": "quiz_QuizController_get",
-    "success": 200
+    "success": 200,
+    "querySchema": {
+      "type": "object",
+      "properties": {
+        "editor": {
+          "type": "string"
+        }
+      }
+    }
   },
   {
     "service": "quiz",
