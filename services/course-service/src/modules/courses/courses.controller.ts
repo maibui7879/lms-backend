@@ -147,24 +147,6 @@ export class CoursesController {
   }
 }
 
-@Controller('api/v1/admin/enrollment-statistics')
-@UseGuards(CourseAuthGuard)
-export class EnrollmentStatisticsController {
-  constructor(private readonly courses: CoursesService) {}
-
-  @Get()
-  async list(
-    @Query(new CourseQueryPipe()) query: PageQuery,
-    @CurrentUser() user: AuthUser,
-    @Req() request: Request,
-  ) {
-    return {
-      data: await this.courses.enrollmentStatistics(query, user),
-      meta: { requestId: String(request.headers['x-request-id']) },
-    };
-  }
-}
-
 @Controller('api/v1/instructor')
 export class InstructorCoursesController {
   constructor(private readonly courses: CoursesService) {}

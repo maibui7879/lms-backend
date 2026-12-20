@@ -149,25 +149,6 @@
     }
   },
   {
-    "service": "course",
-    "method": "get",
-    "path": "/api/v1/admin/enrollment-statistics",
-    "access": "ADMIN",
-    "operationId": "course_EnrollmentStatisticsController_list",
-    "success": 200,
-    "querySchema": {
-      "type": "object",
-      "properties": {
-        "page": {
-          "type": "number"
-        },
-        "limit": {
-          "type": "number"
-        }
-      }
-    }
-  },
-  {
     "service": "identity",
     "method": "get",
     "path": "/api/v1/admin/users",

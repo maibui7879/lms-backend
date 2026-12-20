@@ -40,7 +40,7 @@ const context: CourseRequestContext = {
   authorization: 'Bearer user.jwt.token',
   requestId: 'request-123',
 };
-
+//đây
 describe('QuizService.create', () => {
   const requireQuizPlacement = jest.fn();
   const repositoryCreate = jest.fn();
@@ -92,6 +92,16 @@ describe('QuizService.create', () => {
     expect(repositorySave).not.toHaveBeenCalled();
   });
 
+  it('rejects inactive instructors before Course or database calls', async () => {
+    await expect(
+      service.create(request, { ...instructor, status: 'INACTIVE' }, context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(requireQuizPlacement).not.toHaveBeenCalled();
+    expect(repositoryCreate).not.toHaveBeenCalled();
+    expect(repositorySave).not.toHaveBeenCalled();
+  });
+
   it('persists and returns the immutable authoring revision', async () => {
     const revisionId = '66666666-6666-4666-8666-666666666666';
     const result = await service.create(
@@ -106,7 +116,7 @@ describe('QuizService.create', () => {
   });
 
   it('does not persist if Course cannot verify ownership or placement', async () => {
-    requireQuizPlacement.mockRejectedValue(new Error('Course unavailable'));
+    requireQuizPlacement.mockRejectedValueOnce(new Error('Course unavailable'));
 
     await expect(service.create(request, instructor, context)).rejects.toThrow(
       'Course unavailable',

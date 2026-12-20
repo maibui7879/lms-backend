@@ -128,9 +128,10 @@ export function databaseOptions(
     logging: false,
     // Keep the startup connections for parallel course and roster reads.
     extra: {
-      connectionTimeoutMillis: 10000,
+      max: Number(config.DB_POOL_MAX ?? 20),
       min: config.NODE_ENV === 'production' ? warmConnections : 1,
-      idleTimeoutMillis: 120000,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 3000,
     },
   };
 }

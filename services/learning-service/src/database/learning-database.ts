@@ -77,9 +77,13 @@ export function createLearningDataSource(url: string | undefined): DataSource {
       ScopeProgressToEnrollmentStart1794528000014,
     ],
     synchronize: false,
-    connectTimeoutMS: 5000,
-    // Keep one established connection between reports, releasing burst capacity.
-    extra: { min: 1, idleTimeoutMillis: 30000 },
+    connectTimeoutMS: 3000,
+    extra: {
+      max: Number(process.env.DB_POOL_MAX ?? 20),
+      min: 1,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 3000,
+    },
   });
 }
 

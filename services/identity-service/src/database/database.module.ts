@@ -28,6 +28,11 @@ const warmConnections = 4;
           },
           retryAttempts: 5,
           retryDelay: 2000,
+          extra: {
+            max: Number(config.get('DB_POOL_MAX', 20)),
+            idleTimeoutMillis: 30000,
+            connectionTimeoutMillis: 3000,
+          },
         };
       },
     }),

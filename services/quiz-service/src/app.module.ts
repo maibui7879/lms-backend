@@ -32,6 +32,11 @@ import { QuizStatisticModule } from './modules/quiz-statistic/quiz-statistic.mod
           autoLoadEntities: true,
           synchronize: false,
           migrationsRun: false,
+          extra: {
+            max: Number(config.get('DB_POOL_MAX', 20)),
+            idleTimeoutMillis: 30000,
+            connectionTimeoutMillis: 3000,
+          },
         };
       },
     }),

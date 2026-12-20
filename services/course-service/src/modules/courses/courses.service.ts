@@ -37,6 +37,7 @@ import { lessonData } from '../lessons/lessons.service';
 import { learningItemData } from '../learning-items/learning-items.service';
 import { sanitizeRichText } from '../../common/rich-text';
 import { courseMetadata, courseMetadataFilter } from './course-metadata';
+import { CourseCacheService } from '../../common/course-cache.service';
 
 export function courseData(saved: Course): CourseData {
   // Chỉ trả các trường được CourseData cho phép, không trả thẳng entity database.
@@ -71,6 +72,7 @@ export class CoursesService {
     private readonly enrollments: Repository<Enrollment>,
     @InjectRepository(CourseRevision)
     private readonly revisions: Repository<CourseRevision>,
+    private readonly cache?: CourseCacheService,
   ) {}
 
   async listChapters(id: string, user: AuthUser): Promise<ChapterData[]> {
@@ -608,36 +610,6 @@ export class CoursesService {
     };
   }
 
-  async enrollmentStatistics(query: PageQuery, user: AuthUser) {
-    if (user.role !== 'ADMIN' || user.status !== 'ACTIVE')
-      throw new ForbiddenException('Administrator access required');
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
-    const statuses = ['ACTIVE', 'COMPLETED'] as const;
-    const [items, total, totalEnrollments] = await Promise.all([
-      this.repository
-        .createQueryBuilder('course')
-        .leftJoin(
-          Enrollment,
-          'enrollment',
-          'enrollment.courseId = course.id AND enrollment.status IN (:...statuses)',
-          { statuses },
-        )
-        .select('course.id', 'id')
-        .addSelect('course.title', 'title')
-        .addSelect('COUNT(enrollment.id)::int', 'enrollments')
-        .groupBy('course.id')
-        .orderBy('course.title', 'ASC')
-        .addOrderBy('course.id', 'ASC')
-        .offset((page - 1) * limit)
-        .limit(limit)
-        .getRawMany<{ id: string; title: string; enrollments: number }>(),
-      this.repository.count(),
-      this.enrollments.countBy({ status: In([...statuses]) }),
-    ]);
-    return { items, page, limit, total, totalEnrollments };
-  }
-
   async getInstructorCourse(id: string, user: AuthUser): Promise<CourseData> {
     return courseData(await this.ownedCourse(id, user));
   }
@@ -693,13 +665,18 @@ export class CoursesService {
   }
 
   async get(id: string): Promise<CourseData> {
+    const cacheKey = `course:public:${id}`;
+    const cached = await this.cache?.get<CourseData>(cacheKey);
+    if (cached) return cached;
     const course = await this.repository.findOneBy({
       id,
       status: 'PUBLISHED',
       moderationStatus: 'ACTIVE',
     });
     if (!course) throw new NotFoundException('Course not found');
-    return courseData(course);
+    const result = courseData(course);
+    await this.cache?.set(cacheKey, result);
+    return result;
   }
 
   private async findReadableCourse(
@@ -808,6 +785,7 @@ export class CoursesService {
     if (!result.affected)
       throw this.versionConflict(dto.expectedVersion, dto.expectedVersion + 1);
     const saved = await this.repository.findOneByOrFail({ id });
+    await this.cache?.delete(`course:public:${id}`);
     return courseData(saved);
   }
 
@@ -828,6 +806,7 @@ export class CoursesService {
     });
     if (!result.affected)
       throw this.versionConflict(dto.expectedVersion, dto.expectedVersion + 1);
+    await this.cache?.delete(`course:public:${id}`);
   }
 
   private requireInstructor(user: AuthUser): void {

@@ -45,6 +45,20 @@ services:
     networks:
       - lms
 
+  redis:
+    <<: *app
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    ports:
+      - '127.0.0.1:${REDIS_HOST_PORT:-6379}:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   gateway:
     <<: *app
     image: lms-gateway:local
@@ -93,6 +107,8 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     ports:
       - '127.0.0.1:${IDENTITY_HOST_PORT:-3001}:3001'
     healthcheck:
@@ -116,6 +132,8 @@ services:
     environment:
       <<: *environment
       PORT: '3002'
+      REDIS_URL: redis://redis:6379
+      COURSE_CACHE_TTL_SECONDS: ${COURSE_CACHE_TTL_SECONDS:-60}
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -215,3 +233,4 @@ networks:
 
 volumes:
   rabbitmq-data:
+  redis-data:

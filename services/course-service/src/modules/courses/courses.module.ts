@@ -8,12 +8,12 @@ import { Course } from './entities/course.entity';
 import { CourseRevision } from '../course-revisions/entities/course-revision.entity';
 import {
   CoursesController,
-  EnrollmentStatisticsController,
   InstructorCoursesController,
 } from './courses.controller';
 import { CoursesService } from './courses.service';
 import { CourseOwnerGuard } from './course-owner.guard';
 import { CourseContentController } from './course-content.controller';
+import { CourseCacheService } from '../../common/course-cache.service';
 
 @Module({
   imports: [
@@ -28,10 +28,9 @@ import { CourseContentController } from './course-content.controller';
   ],
   controllers: [
     CoursesController,
-    EnrollmentStatisticsController,
     InstructorCoursesController,
     CourseContentController,
   ],
-  providers: [CoursesService, CourseOwnerGuard],
+  providers: [CoursesService, CourseOwnerGuard, CourseCacheService],
 })
 export class CoursesModule {}

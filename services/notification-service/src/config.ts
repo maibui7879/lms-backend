@@ -45,6 +45,11 @@ export function databaseOptions(
     migrations: [Notifications1795478400000, GeneralNotifications1796100000000],
     synchronize: false,
     logging: false,
-    extra: { connectionTimeoutMillis: 10000, statement_timeout: 5000 },
+    extra: {
+      max: Number(config.DB_POOL_MAX ?? 20),
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 3000,
+      statement_timeout: 5000,
+    },
   };
 }
