@@ -1,6 +1,9 @@
 # Build from the repository root: shared npm workspaces are required.
 FROM node:24-bookworm-slim AS manifests
 WORKDIR /app
+ENV NPM_CONFIG_FETCH_RETRIES=5 \
+    NPM_CONFIG_FETCH_RETRY_MINTIMEOUT=20000 \
+    NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT=120000
 COPY package.json package-lock.json ./
 COPY apps/api-gateway/package.json apps/api-gateway/package.json
 COPY services/identity-service/package.json services/identity-service/package.json

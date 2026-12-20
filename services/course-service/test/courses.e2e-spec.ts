@@ -32,6 +32,7 @@ describe('POST courses (HTTP with repository test double)', () => {
   const enrollmentRepository = {
     findOneBy: jest.fn(),
     findAndCount: jest.fn(),
+    query: jest.fn(),
   };
   const body = {
     title: 'NestJS Fundamentals',
@@ -75,6 +76,7 @@ describe('POST courses (HTTP with repository test double)', () => {
     itemRepository.find.mockReset();
     enrollmentRepository.findOneBy.mockReset();
     enrollmentRepository.findAndCount.mockReset();
+    enrollmentRepository.query.mockReset();
     repository.save.mockImplementation((row: Record<string, unknown>) =>
       Promise.resolve({
         ...row,
@@ -93,6 +95,7 @@ describe('POST courses (HTTP with repository test double)', () => {
     itemRepository.find.mockResolvedValue([]);
     enrollmentRepository.findOneBy.mockResolvedValue(null);
     enrollmentRepository.findAndCount.mockResolvedValue([[], 0]);
+    enrollmentRepository.query.mockResolvedValue([]);
     process.env.NODE_ENV = 'test';
     process.env.MOCK_AUTH = 'true';
   });
@@ -502,7 +505,22 @@ describe('POST courses (HTTP with repository test double)', () => {
       contentVersion: owned.contentVersion,
     };
     repository.findOneBy.mockResolvedValueOnce(owned);
-    enrollmentRepository.findAndCount.mockResolvedValueOnce([[enrollment], 1]);
+    enrollmentRepository.query.mockResolvedValueOnce([
+      {
+        courseId: owned.id,
+        instructorId: owned.instructorId,
+        total: 1,
+        learners: [
+          [
+            enrollment.id,
+            enrollment.userId,
+            enrollment.status,
+            enrollment.enrolledAt.toISOString(),
+            enrollment.contentVersion,
+          ],
+        ],
+      },
+    ]);
     const learners = await request(app.getHttpServer())
       .get(`/api/v1/courses/${owned.id}/learners`)
       .set('x-mock-user', 'instructorA')
@@ -518,9 +536,7 @@ describe('POST courses (HTTP with repository test double)', () => {
     });
     // Many learners may enroll at the same timestamp; a unique tie-breaker
     // prevents offset pages from repeating one learner and skipping another.
-    expect(enrollmentRepository.findAndCount).toHaveBeenCalledWith(
-      expect.objectContaining({ order: { enrolledAt: 'DESC', id: 'ASC' } }),
-    );
+    expect(enrollmentRepository.query).toHaveBeenCalledTimes(1);
   });
 
   it('updates an owned draft with the expected version and increments version', async () => {

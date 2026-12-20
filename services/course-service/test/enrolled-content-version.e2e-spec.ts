@@ -17,6 +17,7 @@ import { Lesson } from '../src/modules/lessons/entities/lesson.entity';
 import { LearningItem } from '../src/modules/learning-items/entities/learning-item.entity';
 import { CompletionPolicy } from '../src/modules/completion-policy/entities/completion-policy.entity';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter';
+import { CourseCacheService } from '../src/common/course-cache.service';
 
 describe('Learner enrollment-pinned content delivery', () => {
   let app: INestApplication;
@@ -121,6 +122,7 @@ describe('Learner enrollment-pinned content delivery', () => {
       ],
       providers: [
         CoursesService,
+        CourseCacheService,
         CompletionPolicyService,
         {
           provide: getRepositoryToken(Course),
