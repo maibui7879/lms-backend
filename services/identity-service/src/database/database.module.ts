@@ -24,15 +24,12 @@ const warmConnections = 4;
           ssl: isLocal ? false : { rejectUnauthorized: false },
           extra: {
             min: process.env.NODE_ENV === 'production' ? warmConnections : 1,
-            idleTimeoutMillis: 120000,
-          },
-          retryAttempts: 5,
-          retryDelay: 2000,
-          extra: {
             max: Number(config.get('DB_POOL_MAX', 20)),
             idleTimeoutMillis: 30000,
             connectionTimeoutMillis: 3000,
           },
+          retryAttempts: 5,
+          retryDelay: 2000,
         };
       },
     }),
