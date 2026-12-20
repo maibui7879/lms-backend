@@ -431,7 +431,8 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     method: 'get',
     path: '/api/v1/courses/{id}',
     access: 'PUBLIC',
-    description: 'Khóa học đã xuất bản. includeInstructor=true chỉ bổ sung tên hiển thị công khai của giảng viên.',
+    description:
+      'Khóa học đã xuất bản. includeInstructor=true chỉ bổ sung tên hiển thị công khai của giảng viên.',
     query: 'PublicCourseQuery',
     response: 'PublicCourseDetail',
     success: 200,
@@ -1671,7 +1672,8 @@ export const ENDPOINTS: readonly EndpointContract[] = [
     method: 'post',
     path: '/api/v1/internal/users/learner-names',
     access: 'INTERNAL',
-    description: 'Learning lấy tên hiển thị của 1–100 tài khoản đang hoạt động trong danh sách học viên được phép xem.',
+    description:
+      'Learning lấy tên hiển thị của 1–100 tài khoản đang hoạt động trong danh sách học viên được phép xem.',
     request: 'LearnerNamesRequest',
     response: 'LearnerName',
     array: true,

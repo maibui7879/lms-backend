@@ -156,12 +156,10 @@ export class InstructorReportsService {
         page: 1,
         limit: 20,
         total: results.length,
-        items: results
-          .slice(0, 20)
-          .map(({ progress }) => ({
-            ...summarize(progress),
-            displayName: names.get(progress.userId) ?? null,
-          })),
+        items: results.slice(0, 20).map(({ progress }) => ({
+          ...summarize(progress),
+          displayName: names.get(progress.userId) ?? null,
+        })),
       },
     };
   }
